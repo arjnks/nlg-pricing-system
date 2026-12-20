@@ -32,12 +32,8 @@ export function RateEntryPage() {
   const [commodityId, setCommodityId] = useState('')
   const [currency, setCurrency] = useState('USD')
   const [pricingMode, setPricingMode] = useState('ITEMIZED')
-  const [effectiveDate, setEffectiveDate] = useState(() => new Date().toISOString().slice(0, 10))
-  const [expiryDate, setExpiryDate] = useState(() => {
-    const d = new Date()
-    d.setDate(d.getDate() + 30)
-    return d.toISOString().slice(0, 10)
-  })
+  const [effectiveDate, setEffectiveDate] = useState('')
+  const [expiryDate, setExpiryDate] = useState('')
   const [ftCombined, setFtCombined] = useState('')
   const [ftDem, setFtDem] = useState('')
   const [ftDet, setFtDet] = useState('')
@@ -51,6 +47,27 @@ export function RateEntryPage() {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
+  const resetFormBlank = () => {
+    setCarrierId('')
+    setPolId('')
+    setPodId('')
+    setEquipmentId('')
+    setCategoryId('')
+    setCommodityId('')
+    setCurrency('USD')
+    setPricingMode('ITEMIZED')
+    setEffectiveDate('')
+    setExpiryDate('')
+    setFtCombined('')
+    setFtDem('')
+    setFtDet('')
+    setWeightVal('')
+    setWeightUnit('MT')
+    setRemarks('')
+    setRevisionReason('')
+    setCharges({})
+  }
+
   useEffect(() => {
     Promise.all([
       apiRequest('/api/v1/masters/carriers'),
@@ -60,9 +77,6 @@ export function RateEntryPage() {
       setCarriers(c)
       setPorts(p)
       setRefData(r)
-      if (!reviseSeriesId && r.rate_categories?.length) setCategoryId(r.rate_categories[0].id)
-      const gen = r.commodities?.find((cm: any) => !cm.is_restricted)
-      if (!reviseSeriesId && gen) setCommodityId(gen.id)
     })
   }, [reviseSeriesId])
 
@@ -128,8 +142,17 @@ export function RateEntryPage() {
             charges: chargeList,
           }),
         })
-        setMessage(`Revision v${res.rate.version_no} saved. Previous version preserved in history.`)
+        resetFormBlank()
+        navigate('/history', {
+          replace: true,
+          state: { notice: `Revision v${res.rate.version_no} saved. Previous version preserved in history.` },
+        })
       } else {
+        if (!carrierId || !polId || !podId || !equipmentId || !categoryId || !commodityId || !effectiveDate || !expiryDate) {
+          setError('Complete all required fields (Carrier, POL, POD, Equipment, Category, Commodity, Effective Date, Expiry Date).')
+          setSaving(false)
+          return
+        }
         const res = await apiRequest('/api/v1/rates', {
           method: 'POST',
           body: JSON.stringify({
@@ -153,8 +176,13 @@ export function RateEntryPage() {
             charges: chargeList,
           }),
         })
-        setMessage(`Rate saved (${res.rate.status}). Version v${res.rate.version_no}.`)
+        const saved = res.rate
+        resetFormBlank()
+        setMessage(
+          `Rate saved (${saved.status}, v${saved.version_no}): ${saved.carrier.name} | ${saved.pol.name} -> ${saved.pod.name} | ${saved.equipment_type.display_name}. Form cleared for next entry.`
+        )
         setWarnings(res.warnings || [])
+        window.scrollTo({ top: 0, behavior: 'smooth' })
       }
     } catch (err: any) {
       setError(err.message)
@@ -231,6 +259,7 @@ export function RateEntryPage() {
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700">Rate Category *</label>
             <select required disabled={!!reviseSeriesId} className="input-field" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+              <option value="">Select category...</option>
               {refData?.rate_categories.map((rc: any) => (
                 <option key={rc.id} value={rc.id}>{rc.name}</option>
               ))}
@@ -239,6 +268,7 @@ export function RateEntryPage() {
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700">Commodity *</label>
             <select required disabled={!!reviseSeriesId} className="input-field" value={commodityId} onChange={(e) => setCommodityId(e.target.value)}>
+              <option value="">Select commodity...</option>
               {refData?.commodities.map((cm: any) => (
                 <option key={cm.id} value={cm.id}>{cm.name}{cm.is_restricted ? ' (Restricted)' : ''}</option>
               ))}

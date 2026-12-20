@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { GitBranch, Search } from 'lucide-react'
 import { apiRequest } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -7,6 +7,8 @@ import { SearchableSelect } from '../components/SearchableSelect'
 
 export function RateHistoryPage() {
   const { hasPerm } = useAuth()
+  const location = useLocation()
+  const notice = (location.state as { notice?: string } | null)?.notice || ''
   const [carriers, setCarriers] = useState<any[]>([])
   const [ports, setPorts] = useState<any[]>([])
   const [refData, setRefData] = useState<any>(null)
@@ -67,6 +69,12 @@ export function RateHistoryPage() {
         <h1 className="text-xl font-bold text-brand-navy">Historical Rate Records & Revisions</h1>
         <p className="text-xs text-slate-500">Permanent append-only history across entry dates, validity windows, and carrier revisions.</p>
       </div>
+
+      {notice && (
+        <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs text-emerald-800">
+          {notice}
+        </div>
+      )}
 
       <div className="card p-4">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-3 lg:grid-cols-6">

@@ -182,6 +182,25 @@ def test_03_rate_creation_revision_and_history_immutability(ctx):
     assert d1["version_no"] == 1
     assert d1["total_status"] == "UNSPECIFIED_BASIS"  # default_basis is UNKNOWN pending OR-01
 
+    # Submitting exact duplicate manual rate must return 409 Conflict
+    r_dup = c.post(
+        "/api/v1/rates",
+        json={
+            "carrier_id": refs["maersk_id"],
+            "pol_id": refs["shanghai_id"],
+            "pod_id": refs["jebel_ali_id"],
+            "equipment_type_id": refs["eq20_id"],
+            "rate_category_id": refs["spot_id"],
+            "commodity_id": refs["general_id"],
+            "primary_currency_code": "USD",
+            "effective_date": (today - timedelta(days=5)).isoformat(),
+            "expiry_date": (today + timedelta(days=20)).isoformat(),
+            "charges": [{"charge_code": "BASIC", "amount": 1200}],
+        },
+        headers=t["pricing"],
+    )
+    assert r_dup.status_code == 409, r_dup.text
+
     # Missing revision reason must fail
     bad_rev = c.post(
         f"/api/v1/rates/{series_id}/revisions",

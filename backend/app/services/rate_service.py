@@ -208,6 +208,31 @@ def create_rate(
         raise HTTPException(status_code=400, detail="Expiry date must be on or after effective date")
 
     warnings: List[str] = []
+    if source_type == "MANUAL":
+        raw_basic = next(
+            (cl.get("amount") for cl in (payload.get("charges") or []) if str(cl.get("charge_code", "")).upper() == "BASIC" and cl.get("amount") not in (None, "")),
+            None,
+        )
+        basic_dec = Decimal(str(raw_basic)).quantize(MONEY_Q4, rounding=ROUND_HALF_UP) if raw_basic is not None else None
+        dup = find_exact_duplicate(
+            db,
+            carrier_id=carrier.id,
+            pol_id=pol.id,
+            pod_id=pod.id,
+            equipment_type_id=equip.id,
+            rate_category_id=cat.id,
+            commodity_id=comm.id,
+            primary_currency_code=ccy.code,
+            effective_date=eff,
+            expiry_date=exp,
+            basic_amount=basic_dec,
+        )
+        if dup:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Duplicate rate already exists (v{dup.version_no}, {dup.status}). Open Rate History and use Revise instead.",
+            )
+
     overlap_policy = str(get_setting(db, "OVERLAP_POLICY", "WARN_ALLOW"))
     overlaps = check_overlaps(
         db,
