@@ -12,9 +12,10 @@ COPY app ./app
 COPY scripts ./scripts
 COPY alembic.ini ./
 COPY alembic ./alembic
+COPY start.sh ./start.sh
 
-RUN mkdir -p /app/storage/uploads && useradd -r -s /bin/false nlg && chown -R nlg:nlg /app
+RUN sed -i 's/\r$//' /app/start.sh && chmod +x /app/start.sh && mkdir -p /app/storage/uploads && useradd -r -s /bin/false nlg && chown -R nlg:nlg /app
 USER nlg
 
 EXPOSE 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+CMD ["sh", "/app/start.sh"]
