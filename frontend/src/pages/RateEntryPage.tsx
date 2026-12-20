@@ -109,6 +109,28 @@ export function RateEntryPage() {
     })
   }, [reviseSeriesId])
 
+  const isAutoLumpsum = pricingMode === 'ITEMIZED'
+
+  // Exact cent-safe sum of all non-lumpsum itemized charges
+  const computedItemizedTotal = () => {
+    let cents = 0
+    let hasAny = false
+    for (const c of CHARGE_CODES) {
+      if (c.code === 'LUMPSUM') continue
+      const raw = charges[c.code]
+      if (raw !== undefined && raw.trim() !== '') {
+        const num = Number(raw)
+        if (Number.isFinite(num) && num >= 0) {
+          cents += Math.round(num * 100)
+          hasAny = true
+        }
+      }
+    }
+    return hasAny ? (cents / 100).toFixed(2) : ''
+  }
+
+  const autoLumpsumValue = computedItemizedTotal()
+
   const handleSubmit = async (e: React.FormEvent, saveAsDraft = false) => {
     e.preventDefault()
     setError('')
@@ -116,11 +138,14 @@ export function RateEntryPage() {
     setWarnings([])
     setSaving(true)
 
-    const chargeList = CHARGE_CODES.map((c) => ({
-      charge_code: c.code,
-      amount: charges[c.code] && charges[c.code].trim() !== '' ? charges[c.code].trim() : null,
-      currency_code: currency,
-    }))
+    const chargeList = CHARGE_CODES.map((c) => {
+      const val = c.code === 'LUMPSUM' && isAutoLumpsum ? autoLumpsumValue : charges[c.code]
+      return {
+        charge_code: c.code,
+        amount: val && val.trim() !== '' ? val.trim() : null,
+        currency_code: currency,
+      }
+    })
 
     try {
       if (reviseSeriesId) {
@@ -302,20 +327,32 @@ export function RateEntryPage() {
             </select>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-            {CHARGE_CODES.map((ch) => (
-              <div key={ch.code}>
-                <label className="mb-1 block text-xs font-medium text-slate-700">{ch.label} ({currency})</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0"
-                  placeholder="N/Q"
-                  className="input-field text-right tabular-nums"
-                  value={charges[ch.code] ?? ''}
-                  onChange={(e) => setCharges((prev) => ({ ...prev, [ch.code]: e.target.value }))}
-                />
-              </div>
-            ))}
+            {CHARGE_CODES.map((ch) => {
+              const isAuto = ch.code === 'LUMPSUM' && isAutoLumpsum
+              return (
+                <div key={ch.code}>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    {isAuto ? `Lumpsum (Auto-Total, ${currency})` : `${ch.label} (${currency})`}
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    readOnly={isAuto}
+                    placeholder={isAuto ? 'Auto' : 'N/Q'}
+                    className={`input-field text-right tabular-nums ${isAuto ? 'bg-slate-100 font-semibold text-brand-navy' : ''}`}
+                    value={isAuto ? autoLumpsumValue : (charges[ch.code] ?? '')}
+                    onChange={(e) => {
+                      if (isAuto) return
+                      setCharges((prev) => ({ ...prev, [ch.code]: e.target.value }))
+                    }}
+                  />
+                  {isAuto && (
+                    <div className="mt-0.5 text-[10px] text-slate-500">Auto-sum of all charges</div>
+                  )}
+                </div>
+              )
+            })}
           </div>
         </div>
 

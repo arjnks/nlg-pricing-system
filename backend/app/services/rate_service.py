@@ -191,6 +191,65 @@ def _build_charge_lines(db: Session, version: FreightRateVersion, raw_charges: L
     return lines
 
 
+def _auto_compute_itemized_lumpsum(db: Session, version: FreightRateVersion, lines: List[RateChargeLine]) -> None:
+    """In ITEMIZED mode, automatically set/replace the LUMPSUM charge line with the sum of all non-lumpsum charges."""
+    if version.pricing_mode != "ITEMIZED":
+        return
+    ct_map = {ct.code: ct for ct in db.query(ChargeType).all()}
+    ct_by_id = {ct.id: ct for ct in ct_map.values()}
+    lump_ct = ct_map.get("LUMPSUM")
+    if not lump_ct:
+        return
+
+    basic_amt = None
+    for ln in lines:
+        ct = ct_by_id.get(ln.charge_type_id)
+        if ct and ct.is_basic and ln.amount is not None:
+            basic_amt = Decimal(str(ln.amount))
+            break
+
+    total = Decimal("0")
+    any_amount = False
+    ccys = set()
+    for ln in lines:
+        ct = ct_by_id.get(ln.charge_type_id)
+        if not ct or ct.is_lumpsum or ln.amount is None:
+            continue
+        raw = Decimal(str(ln.amount))
+        if ln.value_type == "PERCENT_OF_BASIC":
+            if basic_amt is None:
+                continue
+            amt = (basic_amt * raw / Decimal("100")).quantize(MONEY_Q4, rounding=ROUND_HALF_UP)
+        else:
+            amt = raw
+        total += amt
+        ccys.add(ln.currency_code)
+        any_amount = True
+
+    if not any_amount or len(ccys) != 1:
+        return
+
+    total_ccy = next(iter(ccys))
+    existing_lump = next((ln for ln in lines if ln.charge_type_id == lump_ct.id), None)
+    if existing_lump:
+        existing_lump.amount = total.quantize(MONEY_Q4, rounding=ROUND_HALF_UP)
+        existing_lump.currency_code = total_ccy
+        existing_lump.value_type = "FLAT_AMOUNT"
+        existing_lump.notes = "Auto-calculated sum of all itemized charges"
+    else:
+        lines.append(
+            RateChargeLine(
+                rate_version_id=version.id,
+                charge_type_id=lump_ct.id,
+                currency_code=total_ccy,
+                value_type="FLAT_AMOUNT",
+                amount=total.quantize(MONEY_Q4, rounding=ROUND_HALF_UP),
+                charge_basis=lump_ct.default_basis or "UNKNOWN",
+                notes="Auto-calculated sum of all itemized charges",
+            )
+        )
+
+
 def create_rate(
     db: Session,
     *,
@@ -318,6 +377,7 @@ def create_rate(
     db.flush()
 
     lines = _build_charge_lines(db, version, payload.get("charges") or [], ccy.code)
+    _auto_compute_itemized_lumpsum(db, version, lines)
     for ln in lines:
         db.add(ln)
 
@@ -439,6 +499,7 @@ def revise_rate(
     db.flush()
 
     lines = _build_charge_lines(db, new_version, payload.get("charges") or [], ccy_code)
+    _auto_compute_itemized_lumpsum(db, new_version, lines)
     for ln in lines:
         db.add(ln)
 
@@ -646,6 +707,45 @@ def compute_charge_breakdown_and_total(
             "included_in_total": is_included_in_mode,
             "notes": ln.notes,
         })
+
+    # In ITEMIZED mode, always expose auto-calculated LUMPSUM row (covers older rows saved before this change)
+    if version.pricing_mode == "ITEMIZED" and total_orig is not None and len(currencies_seen) == 1:
+        itemized_ccy = next(iter(currencies_seen))
+        auto_orig = _q_money(total_orig, money_decimals)
+        auto_conv = None
+        if target_ccy:
+            if itemized_ccy == target_ccy:
+                auto_conv = auto_orig
+            elif not fx_missing and total_conv is not None:
+                auto_conv = _q_money(total_conv, money_decimals)
+        lump_row = next((r for r in charge_rows if r["charge_code"] == "LUMPSUM"), None)
+        if lump_row:
+            lump_row["effective_amount"] = auto_orig
+            lump_row["converted_amount"] = auto_conv
+            lump_row["currency_code"] = itemized_ccy
+            if not lump_row.get("notes"):
+                lump_row["notes"] = "Auto-calculated sum of all itemized charges"
+        else:
+            lump_ct = db.info.get("_lumpsum_ct")
+            if lump_ct is None:
+                lump_ct = db.query(ChargeType).filter(ChargeType.code == "LUMPSUM").first()
+                db.info["_lumpsum_ct"] = lump_ct or False
+            if lump_ct:
+                charge_rows.append({
+                    "charge_type_id": lump_ct.id,
+                    "charge_code": "LUMPSUM",
+                    "charge_name": lump_ct.name,
+                    "is_basic": False,
+                    "is_lumpsum": True,
+                    "currency_code": itemized_ccy,
+                    "value_type": "FLAT_AMOUNT",
+                    "raw_amount": auto_orig,
+                    "effective_amount": auto_orig,
+                    "converted_amount": auto_conv,
+                    "charge_basis": lump_ct.default_basis,
+                    "included_in_total": False,
+                    "notes": "Auto-calculated sum of all itemized charges",
+                })
 
     # Determine honest total_status
     if len(currencies_seen) > 1:

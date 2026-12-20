@@ -181,6 +181,10 @@ def test_03_rate_creation_revision_and_history_immutability(ctx):
     series_id = d1["series_id"]
     assert d1["version_no"] == 1
     assert d1["total_status"] == "UNSPECIFIED_BASIS"  # default_basis is UNKNOWN pending OR-01
+    # Verify LUMPSUM automatically equals sum of all entered itemized charges (1200 + 100 + 0 = 1300.00)
+    lump_d1 = [ch for ch in d1["charges"] if ch["charge_code"] == "LUMPSUM"][0]
+    assert lump_d1["effective_amount"] == "1300.00"
+    assert d1["original_total_sum"] == "1300.00"  # no double-counting
 
     # Submitting exact duplicate manual rate must return 409 Conflict
     r_dup = c.post(
