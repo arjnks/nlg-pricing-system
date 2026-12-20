@@ -25,7 +25,11 @@ export function EnquiryComparePage() {
   const [commodityId, setCommodityId] = useState('')
   const [categoryId, setCategoryId] = useState('')
   const [targetCurrency, setTargetCurrency] = useState('')
-  const [enquiryDate, setEnquiryDate] = useState(() => new Date().toISOString().slice(0, 10))
+  const [enquiryDate, setEnquiryDate] = useState(() => {
+    const d = new Date()
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+  })
   const [asOfMode, setAsOfMode] = useState('VALIDITY_WINDOW')
 
   const [loading, setLoading] = useState(false)

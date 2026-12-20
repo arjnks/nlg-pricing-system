@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import get_db
-from app.core.permissions import can_view_audit_meta, require_permission
+from app.core.permissions import can_view_audit_meta, get_effective_permissions, require_permission
 from app.models import FreightRateSeries, FreightRateVersion, RateChargeLine, User
 from app.services.rate_service import (
     approve_or_publish_version,
@@ -85,6 +85,8 @@ def list_current_rates(
     db: Session = Depends(get_db),
     user: User = Depends(require_permission("rate:read_current")),
 ):
+    perms = get_effective_permissions(db, user.id)
+    allow_drafts = include_drafts and ("rate:create" in perms or "rate:revise" in perms)
     rows = query_rates_as_of(
         db,
         pol_id=pol_id,
@@ -95,7 +97,7 @@ def list_current_rates(
         rate_category_id=rate_category_id,
         currency_code=currency_code,
         enquiry_date=enquiry_date,
-        include_drafts=include_drafts,
+        include_drafts=allow_drafts,
     )
     show_meta = can_view_audit_meta(db, user)
     return {
@@ -120,9 +122,13 @@ def list_rate_history(
     date_to: Optional[date] = None,
     target_currency: Optional[str] = None,
     include_archived: bool = False,
+    include_drafts: bool = False,
     db: Session = Depends(get_db),
     user: User = Depends(require_permission("rate:read_history")),
 ):
+    perms = get_effective_permissions(db, user.id)
+    allow_archived = include_archived and ("rate:archive" in perms)
+    allow_drafts = include_drafts and ("rate:create" in perms or "rate:revise" in perms)
     rows = query_rates_as_of(
         db,
         pol_id=pol_id,
@@ -135,7 +141,8 @@ def list_rate_history(
         date_from=date_from,
         date_to=date_to,
         include_expired=True,
-        include_archived=include_archived,
+        include_archived=allow_archived,
+        include_drafts=allow_drafts,
     )
     show_meta = can_view_audit_meta(db, user)
     return {

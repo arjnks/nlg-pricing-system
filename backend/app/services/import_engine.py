@@ -458,6 +458,7 @@ def _validate_and_stage_rows(
             # Charges
             charges_out: List[Dict[str, Any]] = []
             basic_amount: Optional[Decimal] = None
+            lumpsum_amount: Optional[Decimal] = None
             for ct_code in ["BASIC", "BAF", "CAF", "WRS", "PSS", "GRI", "LSS", "EBS", "LUMPSUM"]:
                 raw_c = matrix_basic_raw if (ct_code == "BASIC" and matrix_basic_raw is not None) else _cell(row_vals, f"charge:{ct_code}")
                 amt, ok = _parse_decimal_val(raw_c)
@@ -466,6 +467,8 @@ def _validate_and_stage_rows(
                 elif amt is not None:
                     if ct_code == "BASIC":
                         basic_amount = amt
+                    elif ct_code == "LUMPSUM":
+                        lumpsum_amount = amt
                     charges_out.append({
                         "charge_code": ct_code,
                         "amount": str(amt),
@@ -505,6 +508,8 @@ def _validate_and_stage_rows(
                     effective_date=eff_date,
                     expiry_date=exp_date,
                     basic_amount=basic_amount,
+                    pricing_mode=pm_raw,
+                    lumpsum_amount=lumpsum_amount,
                 )
 
             if errors:

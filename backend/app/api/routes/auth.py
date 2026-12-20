@@ -179,6 +179,8 @@ def change_password(payload: ChangePasswordRequest, user: User = Depends(get_cur
     if len(payload.new_password) < 8:
         raise HTTPException(status_code=400, detail="New password must be at least 8 characters")
     user.password_hash = hash_password(payload.new_password)
+    # Revoke all existing refresh sessions so stolen tokens cannot renew after password change
+    db.query(RefreshToken).filter(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None)).update({"revoked_at": utc_now()})
     log_event(db, action="PASSWORD_CHANGE", entity_type="users", entity_id=user.id, actor_user_id=user.id)
     db.commit()
     return {"message": "Password updated"}

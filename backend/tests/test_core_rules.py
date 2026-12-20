@@ -544,3 +544,106 @@ def test_07_audit_log_immutability(ctx):
             db.delete(first_log)
             db.flush()
         db.rollback()
+
+
+def test_08_healthcheck_regressions(ctx):
+    c = ctx["client"]
+    t = ctx["tokens"]
+    refs = ctx["refs"]
+    today = date.today()
+
+    # 1. PDF XML escaping: remarks containing &, <, > must NOT crash ReportLab (HTTP 500)
+    r_xml = c.post(
+        "/api/v1/rates",
+        json={
+            "carrier_id": refs["maersk_id"],
+            "pol_id": refs["shanghai_id"],
+            "pod_id": refs["jebel_ali_id"],
+            "equipment_type_id": refs["eq40hc_id"],
+            "rate_category_id": refs["spot_id"],
+            "commodity_id": refs["general_id"],
+            "primary_currency_code": "USD",
+            "effective_date": today.isoformat(),
+            "expiry_date": (today + timedelta(days=10)).isoformat(),
+            "remarks": "T&C apply; free time < 7 days & subject to > 20t check",
+            "charges": [{"charge_code": "BASIC", "amount": 2200}],
+        },
+        headers=t["pricing"],
+    )
+    assert r_xml.status_code == 201, r_xml.text
+    pdf = c.post(
+        "/api/v1/exports/comparison/pdf",
+        json={"pol_id": refs["shanghai_id"], "pod_id": refs["jebel_ali_id"], "equipment_type_id": refs["eq40hc_id"]},
+        headers=t["viewer"],
+    )
+    assert pdf.status_code == 200 and pdf.content[:4] == b"%PDF"
+
+    # 2. ALL_IN_LUMPSUM rates with different lumpsum amounts are NOT false duplicates
+    a1 = c.post(
+        "/api/v1/rates",
+        json={
+            "carrier_id": refs["msc_id"],
+            "pol_id": refs["shanghai_id"],
+            "pod_id": refs["jebel_ali_id"],
+            "equipment_type_id": refs["eq40hc_id"],
+            "rate_category_id": refs["spot_id"],
+            "commodity_id": refs["general_id"],
+            "pricing_mode": "ALL_IN_LUMPSUM",
+            "primary_currency_code": "USD",
+            "effective_date": today.isoformat(),
+            "expiry_date": (today + timedelta(days=10)).isoformat(),
+            "charges": [{"charge_code": "LUMPSUM", "amount": 1500}],
+        },
+        headers=t["pricing"],
+    )
+    a2 = c.post(
+        "/api/v1/rates",
+        json={
+            "carrier_id": refs["msc_id"],
+            "pol_id": refs["shanghai_id"],
+            "pod_id": refs["jebel_ali_id"],
+            "equipment_type_id": refs["eq40hc_id"],
+            "rate_category_id": refs["spot_id"],
+            "commodity_id": refs["general_id"],
+            "pricing_mode": "ALL_IN_LUMPSUM",
+            "primary_currency_code": "USD",
+            "effective_date": today.isoformat(),
+            "expiry_date": (today + timedelta(days=10)).isoformat(),
+            "charges": [{"charge_code": "LUMPSUM", "amount": 1800}],
+        },
+        headers=t["pricing"],
+    )
+    assert a1.status_code == 201 and a2.status_code == 201
+
+    # 3. RBAC isolation on include_drafts & include_archived
+    dr = c.post(
+        "/api/v1/rates",
+        json={
+            "carrier_id": refs["msc_id"],
+            "pol_id": refs["shanghai_id"],
+            "pod_id": refs["jebel_ali_id"],
+            "equipment_type_id": refs["eq40hc_id"],
+            "rate_category_id": refs["spot_id"],
+            "commodity_id": refs["general_id"],
+            "primary_currency_code": "USD",
+            "effective_date": today.isoformat(),
+            "expiry_date": (today + timedelta(days=12)).isoformat(),
+            "save_as_draft": True,
+            "charges": [{"charge_code": "BASIC", "amount": 1999}],
+        },
+        headers=t["pricing"],
+    )
+    assert dr.status_code == 201
+    dr_vid = dr.json()["rate"]["version_id"]
+    assert all(i["version_id"] != dr_vid for i in c.get("/api/v1/rates/history?include_drafts=true", headers=t["viewer"]).json()["items"])
+    assert all(i["status"] != "ARCHIVED" for i in c.get("/api/v1/rates/history?include_archived=true", headers=t["viewer"]).json()["items"])
+    assert any(i["version_id"] == dr_vid for i in c.get("/api/v1/rates/history?include_drafts=true", headers=t["pricing"]).json()["items"])
+
+    # Draft can be published by Pricing
+    pub = c.post(f"/api/v1/rates/versions/{dr_vid}/publish", headers=t["pricing"])
+    assert pub.status_code == 200 and pub.json()["status"] == "PUBLISHED"
+
+    # 4. Admin cannot disable own account
+    me = c.get("/api/v1/auth/me", headers=t["admin"]).json()
+    self_dis = c.patch(f"/api/v1/admin/users/{me['id']}", json={"is_active": False}, headers=t["admin"])
+    assert self_dis.status_code == 400

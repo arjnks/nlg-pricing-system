@@ -4,10 +4,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.database import ensure_utc, get_db
+from app.core.database import ensure_utc, get_db, utc_now
 from app.core.permissions import get_effective_permissions, get_user_role_codes, require_permission
 from app.core.security import hash_password
-from app.models import AuditLog, Permission, Role, SystemSetting, User, UserPermission, UserRole
+from app.models import AuditLog, Permission, RefreshToken, Role, SystemSetting, User, UserPermission, UserRole
 from app.services.audit import log_event
 from app.services.settings_service import invalidate_settings_cache
 
@@ -120,7 +120,11 @@ def update_user(
     if payload.department is not None:
         u.department = payload.department
     if payload.is_active is not None:
+        if payload.is_active is False and u.id == admin.id:
+            raise HTTPException(status_code=400, detail="Administrators cannot disable their own account")
         u.is_active = payload.is_active
+        if not payload.is_active:
+            db.query(RefreshToken).filter(RefreshToken.user_id == u.id, RefreshToken.revoked_at.is_(None)).update({"revoked_at": utc_now()})
     if payload.role_code is not None:
         role = db.query(Role).filter(Role.code == payload.role_code.upper()).first()
         if not role:

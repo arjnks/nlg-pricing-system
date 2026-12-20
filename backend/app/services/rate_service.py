@@ -85,6 +85,8 @@ def find_exact_duplicate(
     effective_date: date,
     expiry_date: date,
     basic_amount: Optional[Decimal],
+    pricing_mode: str = "ITEMIZED",
+    lumpsum_amount: Optional[Decimal] = None,
 ) -> Optional[FreightRateVersion]:
     candidates = (
         db.query(FreightRateVersion)
@@ -100,16 +102,19 @@ def find_exact_duplicate(
             FreightRateVersion.primary_currency_code == primary_currency_code,
             FreightRateVersion.effective_date == effective_date,
             FreightRateVersion.expiry_date == expiry_date,
+            FreightRateVersion.pricing_mode == pricing_mode,
             FreightRateVersion.status.in_(["PUBLISHED", "DRAFT", "PENDING_APPROVAL"]),
         )
         .all()
     )
+    target_code = "LUMPSUM" if pricing_mode == "ALL_IN_LUMPSUM" else "BASIC"
+    target_amt = lumpsum_amount if pricing_mode == "ALL_IN_LUMPSUM" else basic_amount
     for cand in candidates:
-        cand_basic = next(
-            (Decimal(str(cl.amount)) for cl in cand.charge_lines if cl.charge_type.code == "BASIC" and cl.amount is not None),
+        cand_amt = next(
+            (Decimal(str(cl.amount)) for cl in cand.charge_lines if cl.charge_type.code == target_code and cl.amount is not None),
             None,
         )
-        if cand_basic == basic_amount:
+        if cand_amt == target_amt:
             return cand
     return None
 
@@ -267,12 +272,18 @@ def create_rate(
         raise HTTPException(status_code=400, detail="Expiry date must be on or after effective date")
 
     warnings: List[str] = []
+    pricing_mode_check = str(payload.get("pricing_mode") or "ITEMIZED").upper()
     if source_type == "MANUAL":
         raw_basic = next(
             (cl.get("amount") for cl in (payload.get("charges") or []) if str(cl.get("charge_code", "")).upper() == "BASIC" and cl.get("amount") not in (None, "")),
             None,
         )
+        raw_lump = next(
+            (cl.get("amount") for cl in (payload.get("charges") or []) if str(cl.get("charge_code", "")).upper() == "LUMPSUM" and cl.get("amount") not in (None, "")),
+            None,
+        )
         basic_dec = Decimal(str(raw_basic)).quantize(MONEY_Q4, rounding=ROUND_HALF_UP) if raw_basic is not None else None
+        lump_dec = Decimal(str(raw_lump)).quantize(MONEY_Q4, rounding=ROUND_HALF_UP) if raw_lump is not None else None
         dup = find_exact_duplicate(
             db,
             carrier_id=carrier.id,
@@ -285,6 +296,8 @@ def create_rate(
             effective_date=eff,
             expiry_date=exp,
             basic_amount=basic_dec,
+            pricing_mode=pricing_mode_check,
+            lumpsum_amount=lump_dec,
         )
         if dup:
             raise HTTPException(

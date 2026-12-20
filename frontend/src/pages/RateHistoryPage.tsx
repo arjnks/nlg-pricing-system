@@ -20,6 +20,7 @@ export function RateHistoryPage() {
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
   const [showArchived, setShowArchived] = useState(false)
+  const [showDrafts, setShowDrafts] = useState(false)
   const [items, setItems] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const [chain, setChain] = useState<any>(null)
@@ -42,7 +43,7 @@ export function RateHistoryPage() {
     fetchHistory()
   }, [])
 
-  const fetchHistory = async (overrideShowArchived?: boolean) => {
+  const fetchHistory = async (overrideShowArchived?: boolean, overrideShowDrafts?: boolean) => {
     setLoading(true)
     try {
       const qs = new URLSearchParams()
@@ -53,11 +54,23 @@ export function RateHistoryPage() {
       if (dateFrom) qs.set('date_from', dateFrom)
       if (dateTo) qs.set('date_to', dateTo)
       const useArchived = overrideShowArchived !== undefined ? overrideShowArchived : showArchived
+      const useDrafts = overrideShowDrafts !== undefined ? overrideShowDrafts : showDrafts
       if (useArchived) qs.set('include_archived', 'true')
+      if (useDrafts) qs.set('include_drafts', 'true')
       const data = await apiRequest(`/api/v1/rates/history?${qs.toString()}`)
       setItems(data.items || [])
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handlePublishDraft = async (it: any) => {
+    try {
+      await apiRequest(`/api/v1/rates/versions/${it.version_id}/publish`, { method: 'POST' })
+      setStatusMsg(`Published draft ${it.carrier.name} (${it.pol.name} -> ${it.pod.name}, v${it.version_no}).`)
+      await fetchHistory()
+    } catch (err: any) {
+      setStatusMsg(err.message || 'Failed to publish draft')
     }
   }
 
@@ -121,17 +134,34 @@ export function RateHistoryPage() {
           <input type="date" className="input-field" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <label className="flex items-center gap-1.5 text-xs text-slate-600">
-            <input
-              type="checkbox"
-              checked={showArchived}
-              onChange={(e) => {
-                setShowArchived(e.target.checked)
-                fetchHistory(e.target.checked)
-              }}
-            />
-            Show archived entries
-          </label>
+          <div className="flex flex-wrap items-center gap-4">
+            {(hasPerm('rate:create') || hasPerm('rate:revise')) && (
+              <label className="flex items-center gap-1.5 text-xs text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={showDrafts}
+                  onChange={(e) => {
+                    setShowDrafts(e.target.checked)
+                    fetchHistory(undefined, e.target.checked)
+                  }}
+                />
+                Show drafts
+              </label>
+            )}
+            {hasPerm('rate:archive') && (
+              <label className="flex items-center gap-1.5 text-xs text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={showArchived}
+                  onChange={(e) => {
+                    setShowArchived(e.target.checked)
+                    fetchHistory(e.target.checked, undefined)
+                  }}
+                />
+                Show archived entries
+              </label>
+            )}
+          </div>
           <button type="button" onClick={() => fetchHistory()} disabled={loading} className="btn-primary">
             <Search className="h-4 w-4" />
             {loading ? 'Loading...' : 'Filter History'}
@@ -180,6 +210,11 @@ export function RateHistoryPage() {
                       <button type="button" onClick={() => openChain(it.series_id)} className="text-brand-navy hover:underline inline-flex items-center gap-1">
                         <GitBranch className="h-3.5 w-3.5" /> Chain
                       </button>
+                      {hasPerm('rate:revise') && it.status === 'DRAFT' && (
+                        <button type="button" onClick={() => handlePublishDraft(it)} className="text-emerald-700 font-medium hover:underline">
+                          Publish
+                        </button>
+                      )}
                       {hasPerm('rate:revise') && it.status === 'PUBLISHED' && (
                         <Link to={`/rates/new?revise=${it.series_id}`} className="text-brand-orange font-medium hover:underline">Revise</Link>
                       )}

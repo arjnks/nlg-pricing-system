@@ -3,6 +3,7 @@ import os
 from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any, Dict, List, Optional
+from xml.sax.saxutils import escape as xml_escape
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
@@ -58,26 +59,6 @@ def build_comparison_excel(
     thin = Side(border_style="thin", color="CBD5E1")
     border = Border(left=thin, right=thin, top=thin, bottom=thin)
 
-    # Title Banner
-    ws.merge_cells("A1:U1")
-    t = ws["A1"]
-    t.value = "NAVER LINE (NLG) - INTERNAL FREIGHT RATE COMPARISON REPORT"
-    t.font = Font(name="Calibri", size=14, bold=True, color="FFFFFF")
-    t.fill = PatternFill(start_color=navy, end_color=navy, fill_type="solid")
-    t.alignment = Alignment(horizontal="left", vertical="center", indent=1)
-    ws.row_dimensions[1].height = 28
-
-    ws.merge_cells("A2:U2")
-    sub = ws["A2"]
-    sub.value = (
-        f"POL: {pol_label}   |   POD: {pod_label}   |   Equipment: {equipment_label}   |   "
-        f"Comparison Date: {comparison_date}   |   Comparison Currency: {target_currency or 'Original'}   |   INTERNAL REFERENCE ONLY"
-    )
-    sub.font = Font(size=9, bold=True, color="1E293B")
-    sub.fill = PatternFill(start_color="FDE68A", end_color="FDE68A", fill_type="solid")
-    sub.alignment = Alignment(horizontal="left", vertical="center", indent=1)
-    ws.row_dimensions[2].height = 20
-
     headers = [
         "Carrier", "POL", "POD", "Equipment", "Category", "Commodity", "Orig CCY",
         "Basic Freight", "BAF", "CAF", "WRS", "PSS", "GRI", "LSS", "EBS", "Lumpsum",
@@ -88,6 +69,26 @@ def build_comparison_excel(
     headers.extend(["Free Time", "Container Weight", "Valid From", "Valid To", "Entry Date", "Validity", "Remarks"])
     if include_audit_meta:
         headers.extend(["Submitted By", "Revision Reason"])
+
+    last_col = get_column_letter(len(headers))
+    ws.merge_cells(f"A1:{last_col}1")
+    t = ws["A1"]
+    t.value = "NAVER LINE (NLG) - INTERNAL FREIGHT RATE COMPARISON REPORT"
+    t.font = Font(name="Calibri", size=14, bold=True, color="FFFFFF")
+    t.fill = PatternFill(start_color=navy, end_color=navy, fill_type="solid")
+    t.alignment = Alignment(horizontal="left", vertical="center", indent=1)
+    ws.row_dimensions[1].height = 28
+
+    ws.merge_cells(f"A2:{last_col}2")
+    sub = ws["A2"]
+    sub.value = (
+        f"POL: {pol_label}   |   POD: {pod_label}   |   Equipment: {equipment_label}   |   "
+        f"Comparison Date: {comparison_date}   |   Comparison Currency: {target_currency or 'Original'}   |   INTERNAL REFERENCE ONLY"
+    )
+    sub.font = Font(size=9, bold=True, color="1E293B")
+    sub.fill = PatternFill(start_color="FDE68A", end_color="FDE68A", fill_type="solid")
+    sub.alignment = Alignment(horizontal="left", vertical="center", indent=1)
+    ws.row_dimensions[2].height = 20
 
     hdr_row = 4
     hdr_fill = PatternFill(start_color=navy, end_color=navy, fill_type="solid")
@@ -212,7 +213,7 @@ def build_comparison_pdf(
         header_cells.append(Paragraph("<b>NAVER LINE</b>", title_style))
 
     header_text = Paragraph(
-        f"<b>{settings.BRAND_LEGAL_NAME} — Internal Freight Rate Comparison</b><br/>"
+        f"<b>{xml_escape(settings.BRAND_LEGAL_NAME)} - Internal Freight Rate Comparison</b><br/>"
         f"<font size='7.5' color='#475569'>Strictly Internal Reference Document (Not a Customer Quotation)</font>",
         ParagraphStyle("HdrTxt", parent=styles["Normal"], fontSize=11, textColor=colors.HexColor("#132958"), leading=13),
     )
@@ -227,9 +228,9 @@ def build_comparison_pdf(
     story.append(Spacer(1, 6))
 
     story.append(Paragraph(
-        f"<b>POL:</b> {pol_label} &nbsp;&nbsp;|&nbsp;&nbsp; <b>POD:</b> {pod_label} &nbsp;&nbsp;|&nbsp;&nbsp; "
-        f"<b>Equipment:</b> {equipment_label} &nbsp;&nbsp;|&nbsp;&nbsp; <b>Comparison Date:</b> {comparison_date} &nbsp;&nbsp;|&nbsp;&nbsp; "
-        f"<b>Display Currency:</b> {target_currency or 'Original'}",
+        f"<b>POL:</b> {xml_escape(pol_label)} &nbsp;&nbsp;|&nbsp;&nbsp; <b>POD:</b> {xml_escape(pod_label)} &nbsp;&nbsp;|&nbsp;&nbsp; "
+        f"<b>Equipment:</b> {xml_escape(equipment_label)} &nbsp;&nbsp;|&nbsp;&nbsp; <b>Comparison Date:</b> {xml_escape(comparison_date)} &nbsp;&nbsp;|&nbsp;&nbsp; "
+        f"<b>Display Currency:</b> {xml_escape(target_currency or 'Original')}",
         meta_style,
     ))
 
@@ -245,15 +246,15 @@ def build_comparison_pdf(
             tbl_data = []
             top_row = [Paragraph("<b>Field / Charge</b>", cell_style)]
             for it in chunk:
-                comm_tag = f"<br/><font color='#B45309'>[{it['commodity']['name']}]</font>" if it["commodity"]["is_restricted"] else ""
-                top_row.append(Paragraph(f"<b>{it['carrier']['name']}</b><br/><font size='6'>{it['rate_category']['name']}{comm_tag}</font>", cell_style))
+                comm_tag = f"<br/><font color='#B45309'>[{xml_escape(it['commodity']['name'])}]</font>" if it["commodity"]["is_restricted"] else ""
+                top_row.append(Paragraph(f"<b>{xml_escape(it['carrier']['name'])}</b><br/><font size='6'>{xml_escape(it['rate_category']['name'])}{comm_tag}</font>", cell_style))
             tbl_data.append(top_row)
 
             def _add_row(label: str, values: List[str]):
-                tbl_data.append([Paragraph(f"<b>{label}</b>", cell_style)] + [Paragraph(v, cell_style) for v in values])
+                tbl_data.append([Paragraph(f"<b>{xml_escape(label)}</b>", cell_style)] + [Paragraph(v, cell_style) for v in values])
 
-            _add_row("Original Currency", [it["primary_currency_code"] for it in chunk])
-            _add_row("Equipment", [it["equipment_type"]["display_name"] for it in chunk])
+            _add_row("Original Currency", [xml_escape(it["primary_currency_code"]) for it in chunk])
+            _add_row("Equipment", [xml_escape(it["equipment_type"]["display_name"]) for it in chunk])
             for code in CHARGE_ORDER:
                 vals = []
                 for it in chunk:
@@ -282,10 +283,10 @@ def build_comparison_pdf(
                 tot_vals.append(line)
             _add_row("Total (Sum)", tot_vals)
 
-            _add_row("Validity Period", [f"{it['effective_date']} to {it['expiry_date']}<br/><font size='5.8'>{it['validity_flag']}</font>" for it in chunk])
-            _add_row("Free Time", [_format_free_time(it) for it in chunk])
-            _add_row("Remarks", [(it.get("remarks") or "-")[:90] for it in chunk])
-            _add_row("Entry Date", [it["entry_date"] for it in chunk])
+            _add_row("Validity Period", [f"{xml_escape(it['effective_date'])} to {xml_escape(it['expiry_date'])}<br/><font size='5.8'>{xml_escape(it['validity_flag'])}</font>" for it in chunk])
+            _add_row("Free Time", [xml_escape(_format_free_time(it)) for it in chunk])
+            _add_row("Remarks", [xml_escape((it.get("remarks") or "-")[:90]) for it in chunk])
+            _add_row("Entry Date", [xml_escape(it["entry_date"]) for it in chunk])
 
             col_w = [1.45 * inch] + [((10.55 - 1.45) / len(chunk)) * inch] * len(chunk)
             t = Table(tbl_data, colWidths=col_w, repeatRows=1)
@@ -313,8 +314,10 @@ def build_comparison_pdf(
                     fx_seen.append(f)
         if fx_seen:
             fx_note = "FX Reference Snapshots Applied: " + " | ".join(
-                f"{f['base']}->{f['target']} = {f['rate']} (date: {f['rate_date']}, source: {f['source']}"
-                f"{', STALE' if f.get('is_stale') else ''})"
+                xml_escape(
+                    f"{f['base']}->{f['target']} = {f['rate']} (date: {f['rate_date']}, source: {f['source']}"
+                    f"{', STALE' if f.get('is_stale') else ''})"
+                )
                 for f in fx_seen
             )
             story.append(Paragraph(fx_note, meta_style))
