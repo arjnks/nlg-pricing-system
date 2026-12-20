@@ -1,0 +1,43 @@
+services:
+  - type: web
+    name: nlg-pricing-api
+    runtime: docker
+    plan: free
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health/ready
+    dockerCommand: >
+      sh -c "alembic upgrade head &&
+             python -m app.cli seed &&
+             uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: INTERNAL_CRON_SECRET
+        generateValue: true
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: CORS_ORIGINS
+        value: https://nlg-pricing-system.pages.dev
+      - key: UPLOAD_DIR
+        value: /tmp/nlg_uploads
+      - key: R2_BUCKET_NAME
+        value: nlg-pricing-uploads
+      - key: R2_ENDPOINT_URL
+        value: https://240659444eb9aebaa605faa576111350.r2.cloudflarestorage.com
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: FX_SCHEDULER_ENABLED
+        value: "false"
+      - key: FRANKFURTER_BASE_URL
+        value: https://api.frankfurter.dev/v2
+      - key: NLG_ADMIN_EMAIL
+        sync: false
+      - key: NLG_ADMIN_PASSWORD
+        sync: false

@@ -1,0 +1,25 @@
+name: Scheduled FX Rate Sync
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  sync-fx:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Frankfurter v2 sync on Render API
+        env:
+          API_BASE_URL: ${{ secrets.NLG_API_BASE_URL }}
+          CRON_SECRET: ${{ secrets.NLG_CRON_SECRET }}
+        run: |
+          if [ -z "$API_BASE_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Missing NLG_API_BASE_URL or NLG_CRON_SECRET repository secrets"
+            exit 1
+          fi
+          curl --fail --silent --show-error --max-time 90 \
+            -X POST \
+            -H "X-Cron-Secret: ${CRON_SECRET}" \
+            "${API_BASE_URL%/}/api/v1/fx/internal-sync"
+          echo ""

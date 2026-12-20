@@ -1,0 +1,30 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+.neon
+
+# Root npm (Neon config)
+node_modules/
+
+# Python
+backend/.venv/
+**/__pycache__/
+*.py[cod]
+backend/*.db
+backend/*.db-*
+backend/storage/
+backend/test_uploads/
+.pytest_cache/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+.neon
+node_modules/
