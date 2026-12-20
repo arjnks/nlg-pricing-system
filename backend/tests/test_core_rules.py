@@ -519,9 +519,21 @@ def test_06_excel_import_standard_and_matrix_profiles(ctx):
 def test_07_audit_log_immutability(ctx):
     c = ctx["client"]
     t = ctx["tokens"]
+    # Test controlled soft-archive (ADMIN only, mandatory reason, hidden by default)
+    hist_before = c.get("/api/v1/rates/history", headers=t["admin"]).json()["items"]
+    assert len(hist_before) > 0
+    target_vid = hist_before[0]["version_id"]
+    assert c.post(f"/api/v1/rates/versions/{target_vid}/archive", json={"reason": "nope"}, headers=t["viewer"]).status_code == 403
+    assert c.post(f"/api/v1/rates/versions/{target_vid}/archive", json={"reason": "nope"}, headers=t["pricing"]).status_code == 403
+    assert c.post(f"/api/v1/rates/versions/{target_vid}/archive", json={"reason": "   "}, headers=t["admin"]).status_code == 400
+    arch = c.post(f"/api/v1/rates/versions/{target_vid}/archive", json={"reason": "Test entry cleanup"}, headers=t["admin"])
+    assert arch.status_code == 200 and arch.json()["status"] == "ARCHIVED"
+    assert all(i["version_id"] != target_vid for i in c.get("/api/v1/rates/history", headers=t["admin"]).json()["items"])
+    assert any(i["version_id"] == target_vid for i in c.get("/api/v1/rates/history?include_archived=true", headers=t["admin"]).json()["items"])
+
     logs = c.get("/api/v1/admin/audit-logs", headers=t["admin"]).json()["items"]
     actions = {l["action"] for l in logs}
-    assert {"LOGIN_SUCCESS", "RATE_CREATE", "RATE_REVISE", "IMPORT_UPLOAD", "IMPORT_CONFIRM", "FX_OVERRIDE", "EXPORT_EXCEL", "EXPORT_PDF"}.issubset(actions)
+    assert {"LOGIN_SUCCESS", "RATE_CREATE", "RATE_REVISE", "RATE_ARCHIVE", "IMPORT_UPLOAD", "IMPORT_CONFIRM", "FX_OVERRIDE", "EXPORT_EXCEL", "EXPORT_PDF"}.issubset(actions)
     with SessionLocal() as db:
         first_log = db.query(AuditLog).first()
         with pytest.raises(ValueError):

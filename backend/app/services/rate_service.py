@@ -505,6 +505,34 @@ def approve_or_publish_version(db: Session, *, version_id: str, actor: User, act
     return ver
 
 
+def archive_rate_version(db: Session, *, version_id: str, actor: User, reason: str) -> FreightRateVersion:
+    """Controlled, audited soft-delete (ARCHIVED). Never physically deletes historical pricing rows."""
+    clean_reason = (reason or "").strip()
+    if not clean_reason:
+        raise HTTPException(status_code=400, detail="A reason is required to archive/remove a rate entry")
+    ver = db.query(FreightRateVersion).filter(FreightRateVersion.id == version_id).first()
+    if not ver:
+        raise HTTPException(status_code=404, detail="Rate version not found")
+    if ver.status == "ARCHIVED":
+        raise HTTPException(status_code=400, detail="Rate version is already archived")
+
+    old_status = ver.status
+    ver.status = "ARCHIVED"
+    log_event(
+        db,
+        action="RATE_ARCHIVE",
+        entity_type="freight_rate_versions",
+        entity_id=ver.id,
+        actor_user_id=actor.id,
+        before_state={"status": old_status, "series_id": ver.series_id, "version_no": ver.version_no},
+        after_state={"status": "ARCHIVED"},
+        reason=clean_reason,
+    )
+    db.commit()
+    db.refresh(ver)
+    return ver
+
+
 def compute_charge_breakdown_and_total(
     db: Session,
     version: FreightRateVersion,
@@ -727,6 +755,7 @@ def query_rates_as_of(
     as_of_mode: Optional[str] = None,
     include_drafts: bool = False,
     include_expired: bool = False,
+    include_archived: bool = False,
     date_from: Optional[date] = None,
     date_to: Optional[date] = None,
 ) -> List[FreightRateVersion]:
@@ -769,7 +798,9 @@ def query_rates_as_of(
         q = q.filter(FreightRateVersion.entry_date <= date_to)
 
     if include_expired:
-        statuses = ["PUBLISHED", "SUPERSEDED", "ARCHIVED"]
+        statuses = ["PUBLISHED", "SUPERSEDED"]
+        if include_archived:
+            statuses.append("ARCHIVED")
         if include_drafts:
             statuses.extend(["DRAFT", "PENDING_APPROVAL"])
         q = q.filter(FreightRateVersion.status.in_(statuses))

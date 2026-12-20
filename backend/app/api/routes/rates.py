@@ -11,6 +11,7 @@ from app.core.permissions import can_view_audit_meta, require_permission
 from app.models import FreightRateSeries, FreightRateVersion, RateChargeLine, User
 from app.services.rate_service import (
     approve_or_publish_version,
+    archive_rate_version,
     create_rate,
     query_rates_as_of,
     revise_rate,
@@ -118,6 +119,7 @@ def list_rate_history(
     date_from: Optional[date] = None,
     date_to: Optional[date] = None,
     target_currency: Optional[str] = None,
+    include_archived: bool = False,
     db: Session = Depends(get_db),
     user: User = Depends(require_permission("rate:read_history")),
 ):
@@ -133,6 +135,7 @@ def list_rate_history(
         date_from=date_from,
         date_to=date_to,
         include_expired=True,
+        include_archived=include_archived,
     )
     show_meta = can_view_audit_meta(db, user)
     return {
@@ -238,6 +241,10 @@ def publish_draft_version(
     return {"version_id": ver.id, "status": ver.status}
 
 
+class ArchiveReasonIn(BaseModel):
+    reason: str
+
+
 @router.post("/versions/{version_id}/approve")
 def approve_pending_version(
     version_id: str,
@@ -245,4 +252,15 @@ def approve_pending_version(
     user: User = Depends(require_permission("rate:approve")),
 ):
     ver = approve_or_publish_version(db, version_id=version_id, actor=user, action_type="APPROVE")
+    return {"version_id": ver.id, "status": ver.status}
+
+
+@router.post("/versions/{version_id}/archive")
+def archive_version(
+    version_id: str,
+    payload: ArchiveReasonIn,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permission("rate:archive")),
+):
+    ver = archive_rate_version(db, version_id=version_id, actor=user, reason=payload.reason)
     return {"version_id": ver.id, "status": ver.status}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { GitBranch, Search } from 'lucide-react'
+import { GitBranch, Search, Trash2 } from 'lucide-react'
 import { apiRequest } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { SearchableSelect } from '../components/SearchableSelect'
@@ -19,9 +19,15 @@ export function RateHistoryPage() {
   const [equipmentId, setEquipmentId] = useState('')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
+  const [showArchived, setShowArchived] = useState(false)
   const [items, setItems] = useState<any[]>([])
   const [loading, setLoading] = useState(false)
   const [chain, setChain] = useState<any>(null)
+  const [archiveTarget, setArchiveTarget] = useState<any>(null)
+  const [archiveReason, setArchiveReason] = useState('')
+  const [archiveError, setArchiveError] = useState('')
+  const [archiving, setArchiving] = useState(false)
+  const [statusMsg, setStatusMsg] = useState('')
 
   useEffect(() => {
     Promise.all([
@@ -36,7 +42,7 @@ export function RateHistoryPage() {
     fetchHistory()
   }, [])
 
-  const fetchHistory = async () => {
+  const fetchHistory = async (overrideShowArchived?: boolean) => {
     setLoading(true)
     try {
       const qs = new URLSearchParams()
@@ -46,10 +52,36 @@ export function RateHistoryPage() {
       if (equipmentId) qs.set('equipment_type_id', equipmentId)
       if (dateFrom) qs.set('date_from', dateFrom)
       if (dateTo) qs.set('date_to', dateTo)
+      const useArchived = overrideShowArchived !== undefined ? overrideShowArchived : showArchived
+      if (useArchived) qs.set('include_archived', 'true')
       const data = await apiRequest(`/api/v1/rates/history?${qs.toString()}`)
       setItems(data.items || [])
     } finally {
       setLoading(false)
+    }
+  }
+
+  const handleConfirmArchive = async () => {
+    if (!archiveTarget) return
+    if (!archiveReason.trim()) {
+      setArchiveError('Enter a reason before removing this entry.')
+      return
+    }
+    setArchiveError('')
+    setArchiving(true)
+    try {
+      await apiRequest(`/api/v1/rates/versions/${archiveTarget.version_id}/archive`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: archiveReason.trim() }),
+      })
+      setStatusMsg(`Archived ${archiveTarget.carrier.name} (${archiveTarget.pol.name} -> ${archiveTarget.pod.name}, v${archiveTarget.version_no}). Removed from active views; audit trail preserved.`)
+      setArchiveTarget(null)
+      setArchiveReason('')
+      await fetchHistory()
+    } catch (err: any) {
+      setArchiveError(err.message || 'Failed to archive entry')
+    } finally {
+      setArchiving(false)
     }
   }
 
@@ -70,9 +102,9 @@ export function RateHistoryPage() {
         <p className="text-xs text-slate-500">Permanent append-only history across entry dates, validity windows, and carrier revisions.</p>
       </div>
 
-      {notice && (
+      {(notice || statusMsg) && (
         <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs text-emerald-800">
-          {notice}
+          {statusMsg || notice}
         </div>
       )}
 
@@ -88,8 +120,19 @@ export function RateHistoryPage() {
           <input type="date" className="input-field" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} />
           <input type="date" className="input-field" value={dateTo} onChange={(e) => setDateTo(e.target.value)} />
         </div>
-        <div className="mt-3 flex justify-end">
-          <button type="button" onClick={fetchHistory} disabled={loading} className="btn-primary">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <label className="flex items-center gap-1.5 text-xs text-slate-600">
+            <input
+              type="checkbox"
+              checked={showArchived}
+              onChange={(e) => {
+                setShowArchived(e.target.checked)
+                fetchHistory(e.target.checked)
+              }}
+            />
+            Show archived entries
+          </label>
+          <button type="button" onClick={() => fetchHistory()} disabled={loading} className="btn-primary">
             <Search className="h-4 w-4" />
             {loading ? 'Loading...' : 'Filter History'}
           </button>
@@ -140,6 +183,19 @@ export function RateHistoryPage() {
                       {hasPerm('rate:revise') && it.status === 'PUBLISHED' && (
                         <Link to={`/rates/new?revise=${it.series_id}`} className="text-brand-orange font-medium hover:underline">Revise</Link>
                       )}
+                      {hasPerm('rate:archive') && it.status !== 'ARCHIVED' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setArchiveTarget(it)
+                            setArchiveReason('')
+                            setArchiveError('')
+                          }}
+                          className="text-red-700 hover:underline inline-flex items-center gap-1 font-medium"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" /> Delete
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -148,6 +204,41 @@ export function RateHistoryPage() {
           </tbody>
         </table>
       </div>
+
+      {archiveTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-lg bg-white p-5 shadow-xl space-y-3">
+            <h2 className="text-base font-bold text-brand-navy">Remove / Archive Rate Entry</h2>
+            <p className="text-xs text-slate-600">
+              <strong>{archiveTarget.carrier.name}</strong> ({archiveTarget.pol.name} → {archiveTarget.pod.name}, {archiveTarget.equipment_type.display_name}, v{archiveTarget.version_no}).
+              This removes the entry from Enquiry, Comparison, and default Rate History. Per the audit policy, the record is soft-archived rather than permanently erased.
+            </p>
+            {archiveError && <div className="rounded border border-red-200 bg-red-50 px-3 py-1.5 text-xs text-red-700">{archiveError}</div>}
+            <div>
+              <label className="mb-1 block text-xs font-medium text-slate-700">Reason for removal *</label>
+              <input
+                type="text"
+                autoFocus
+                placeholder="e.g., Entered in error / duplicate / test entry"
+                className="input-field"
+                value={archiveReason}
+                onChange={(e) => setArchiveReason(e.target.value)}
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setArchiveTarget(null)} className="btn-secondary text-xs">Cancel</button>
+              <button
+                type="button"
+                disabled={archiving}
+                onClick={handleConfirmArchive}
+                className="inline-flex items-center justify-center rounded-md bg-red-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-red-800 disabled:opacity-50"
+              >
+                {archiving ? 'Archiving...' : 'Archive & Remove'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {chain && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">

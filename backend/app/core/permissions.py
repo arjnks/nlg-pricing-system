@@ -23,6 +23,7 @@ PERMISSION_CATALOG = [
     ("rate:create", "rates", "Enter new freight rates manually"),
     ("rate:revise", "rates", "Submit linked revisions to existing freight rates"),
     ("rate:approve", "rates", "Approve pending rate revisions when approval workflow is enabled"),
+    ("rate:archive", "rates", "Archive (soft-delete) erroneous rate versions with mandatory reason and audit log"),
     ("rate:import", "imports", "Upload, preview, and confirm bulk Excel freight rate imports"),
     ("import_profile:manage", "imports", "Create and edit reusable carrier Excel mapping profiles"),
     ("export:excel", "exports", "Export internal Excel (.xlsx) comparison reports"),
