@@ -1,7 +1,7 @@
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import func
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.database import ensure_utc, get_db
@@ -27,66 +27,62 @@ def dashboard_summary(user: User = Depends(get_current_user), db: Session = Depe
     today = business_today(db)
     soon_days = get_setting_int(db, "EXPIRING_SOON_DAYS", 7)
     soon_cutoff = today + timedelta(days=soon_days)
+    recent_cutoff = today - timedelta(days=7)
 
-    total_carriers = db.query(Carrier).filter(Carrier.is_active.is_(True)).count()
-    total_ports = db.query(Port).filter(Port.is_active.is_(True)).count()
-
-    active_rates_count = (
-        db.query(FreightRateVersion)
-        .filter(
-            FreightRateVersion.status == "PUBLISHED",
-            FreightRateVersion.effective_date <= today,
-            FreightRateVersion.expiry_date >= today,
+    # Single aggregate round-trip instead of 10+ separate COUNT(*) calls
+    kpi = db.execute(
+        select(
+            select(func.count(Carrier.id)).where(Carrier.is_active.is_(True)).scalar_subquery().label("total_carriers"),
+            select(func.count(Carrier.id)).where(Carrier.is_active.is_(True), Carrier.is_verified.is_(False)).scalar_subquery().label("unverified_carriers"),
+            select(func.count(Port.id)).where(Port.is_active.is_(True)).scalar_subquery().label("total_ports"),
+            select(func.count(Port.id)).where(Port.is_active.is_(True), Port.is_verified.is_(False)).scalar_subquery().label("unverified_ports"),
+            select(func.count(FreightRateVersion.id)).where(
+                FreightRateVersion.status == "PUBLISHED",
+                FreightRateVersion.effective_date <= today,
+                FreightRateVersion.expiry_date >= today,
+            ).scalar_subquery().label("active_rates"),
+            select(func.count(func.distinct(FreightRateSeries.pol_id + "|" + FreightRateSeries.pod_id)))
+            .join(FreightRateVersion, FreightRateVersion.series_id == FreightRateSeries.id)
+            .where(
+                FreightRateVersion.status == "PUBLISHED",
+                FreightRateVersion.effective_date <= today,
+                FreightRateVersion.expiry_date >= today,
+            ).scalar_subquery().label("available_routes"),
+            select(func.count(FreightRateVersion.id)).where(
+                FreightRateVersion.status == "PUBLISHED",
+                FreightRateVersion.expiry_date >= today,
+                FreightRateVersion.expiry_date <= soon_cutoff,
+            ).scalar_subquery().label("upcoming_expiries_count"),
+            select(func.count(FreightRateVersion.id)).where(
+                FreightRateVersion.status == "PUBLISHED",
+                FreightRateVersion.expiry_date < today,
+            ).scalar_subquery().label("expired_rates_count"),
+            select(func.count(FreightRateVersion.id)).where(
+                FreightRateVersion.entry_date >= recent_cutoff,
+            ).scalar_subquery().label("recent_updates_count"),
+            select(func.count(ImportBatch.id)).where(
+                ImportBatch.status.in_(["FAILED", "PARTIALLY_IMPORTED"]),
+            ).scalar_subquery().label("import_failures_count"),
         )
-        .count()
-    )
-    available_routes_count = (
-        db.query(func.count(func.distinct(FreightRateSeries.pol_id + "|" + FreightRateSeries.pod_id)))
-        .join(FreightRateVersion, FreightRateVersion.series_id == FreightRateSeries.id)
-        .filter(
-            FreightRateVersion.status == "PUBLISHED",
-            FreightRateVersion.effective_date <= today,
-            FreightRateVersion.expiry_date >= today,
-        )
-        .scalar()
-        or 0
-    )
+    ).one()
 
     resp = {
         "business_date": today.isoformat(),
-        "total_carriers": total_carriers,
-        "total_ports": total_ports,
-        "unverified_carriers": db.query(Carrier).filter(Carrier.is_verified.is_(False), Carrier.is_active.is_(True)).count(),
-        "unverified_ports": db.query(Port).filter(Port.is_verified.is_(False), Port.is_active.is_(True)).count(),
-        "current_active_rates": active_rates_count,
-        "available_routes": available_routes_count,
+        "total_carriers": kpi.total_carriers or 0,
+        "total_ports": kpi.total_ports or 0,
+        "unverified_carriers": kpi.unverified_carriers or 0,
+        "unverified_ports": kpi.unverified_ports or 0,
+        "current_active_rates": kpi.active_rates or 0,
+        "available_routes": kpi.available_routes or 0,
         "fx_status": get_fx_status(db),
     }
 
     if "dashboard:view_pricing_ops" in perms or "dashboard:view_admin_ops" in perms:
         resp["expiring_soon_days"] = soon_days
-        resp["upcoming_expiries_count"] = (
-            db.query(FreightRateVersion)
-            .filter(
-                FreightRateVersion.status == "PUBLISHED",
-                FreightRateVersion.expiry_date >= today,
-                FreightRateVersion.expiry_date <= soon_cutoff,
-            )
-            .count()
-        )
-        resp["expired_rates_count"] = (
-            db.query(FreightRateVersion)
-            .filter(
-                FreightRateVersion.status == "PUBLISHED",
-                FreightRateVersion.expiry_date < today,
-            )
-            .count()
-        )
-        resp["recent_updates_count"] = (
-            db.query(FreightRateVersion)
-            .filter(FreightRateVersion.entry_date >= (today - timedelta(days=7)))
-            .count()
-        )
+        resp["upcoming_expiries_count"] = kpi.upcoming_expiries_count or 0
+        resp["expired_rates_count"] = kpi.expired_rates_count or 0
+        resp["recent_updates_count"] = kpi.recent_updates_count or 0
+        resp["import_failures_count"] = kpi.import_failures_count or 0
         resp["recent_imports"] = [
             {
                 "id": b.id,
@@ -99,11 +95,6 @@ def dashboard_summary(user: User = Depends(get_current_user), db: Session = Depe
             }
             for b in db.query(ImportBatch).order_by(ImportBatch.uploaded_at.desc()).limit(5).all()
         ]
-        resp["import_failures_count"] = (
-            db.query(ImportBatch)
-            .filter(ImportBatch.status.in_(["FAILED", "PARTIALLY_IMPORTED"]))
-            .count()
-        )
 
     if "dashboard:view_pricing_ops" in perms:
         soon_rows = (

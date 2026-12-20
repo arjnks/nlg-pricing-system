@@ -76,28 +76,36 @@ def get_user_role_codes(db: Session, user_id: str) -> Set[str]:
 
 
 def get_effective_permissions(db: Session, user_id: str) -> Set[str]:
+    """Compute effective permissions in a single SQL query (cached on db.info for the current request)."""
+    cache_key = f"_perms:{user_id}"
+    cached = db.info.get(cache_key)
+    if cached is not None:
+        return cached
+
+    from sqlalchemy import literal, union_all
     from app.models import Role
-    role_perms = (
-        db.query(Permission.code)
+
+    role_q = (
+        db.query(Permission.code.label("code"), literal("ROLE").label("src"))
         .join(RolePermission, RolePermission.permission_id == Permission.id)
         .join(Role, Role.id == RolePermission.role_id)
         .join(UserRole, UserRole.role_id == Role.id)
         .filter(UserRole.user_id == user_id, Role.is_active.is_(True))
-        .all()
     )
-    effective: Set[str] = {r[0] for r in role_perms}
-
-    overrides = (
-        db.query(Permission.code, UserPermission.effect)
+    ov_q = (
+        db.query(Permission.code.label("code"), UserPermission.effect.label("src"))
         .join(UserPermission, UserPermission.permission_id == Permission.id)
         .filter(UserPermission.user_id == user_id)
-        .all()
     )
-    for code, effect in overrides:
-        if effect == "ALLOW":
+    rows = db.execute(union_all(role_q.statement, ov_q.statement)).all()
+
+    effective: Set[str] = {code for code, src in rows if src == "ROLE"}
+    for code, src in rows:
+        if src == "ALLOW":
             effective.add(code)
-        elif effect == "DENY":
+        elif src == "DENY":
             effective.discard(code)
+    db.info[cache_key] = effective
     return effective
 
 

@@ -9,6 +9,7 @@ from app.core.permissions import get_effective_permissions, get_user_role_codes,
 from app.core.security import hash_password
 from app.models import AuditLog, Permission, Role, SystemSetting, User, UserPermission, UserRole
 from app.services.audit import log_event
+from app.services.settings_service import invalidate_settings_cache
 
 router = APIRouter(prefix="/admin", tags=["Admin & Audit"])
 
@@ -258,4 +259,5 @@ def update_setting(
     row.updated_by = admin.id
     log_event(db, action="SETTING_UPDATE", entity_type="system_settings", entity_id=key, actor_user_id=admin.id, before_state=before, after_state={"value": payload.value})
     db.commit()
+    invalidate_settings_cache()
     return {"key": row.key, "value": row.value}

@@ -1,5 +1,7 @@
-from datetime import date, datetime, time, timezone
-from typing import Any
+import threading
+import time
+from datetime import date, datetime, time as dt_time, timezone
+from typing import Any, Dict
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.orm import Session
@@ -24,12 +26,39 @@ DEFAULT_SETTINGS = [
     ("EXPIRING_SOON_DAYS", 7, "INTEGER", "Window in days for dashboard upcoming expiries"),
 ]
 
+_CACHE_TTL_SECONDS = 60.0
+_cache_lock = threading.Lock()
+_cache_data: Dict[str, Any] = {}
+_cache_expires_at: float = 0.0
+_cache_db_bind: Any = None
+
+
+def invalidate_settings_cache() -> None:
+    global _cache_data, _cache_expires_at, _cache_db_bind
+    with _cache_lock:
+        _cache_data = {}
+        _cache_expires_at = 0.0
+        _cache_db_bind = None
+
+
+def _load_all_settings(db: Session) -> Dict[str, Any]:
+    global _cache_data, _cache_expires_at, _cache_db_bind
+    now = time.monotonic()
+    bind = db.get_bind()
+    with _cache_lock:
+        if _cache_data and _cache_db_bind is bind and now < _cache_expires_at:
+            return _cache_data
+    rows = db.query(SystemSetting.key, SystemSetting.value).all()
+    loaded = {k: v for k, v in rows}
+    with _cache_lock:
+        _cache_data = loaded
+        _cache_db_bind = bind
+        _cache_expires_at = now + _CACHE_TTL_SECONDS
+    return loaded
+
 
 def get_setting(db: Session, key: str, default: Any = None) -> Any:
-    row = db.query(SystemSetting).filter(SystemSetting.key == key).first()
-    if row is None:
-        return default
-    return row.value
+    return _load_all_settings(db).get(key, default)
 
 
 def get_setting_bool(db: Session, key: str, default: bool = False) -> bool:
@@ -63,5 +92,5 @@ def business_today(db: Session) -> date:
 
 def end_of_business_day_utc(db: Session, d: date) -> datetime:
     tz = get_business_tz(db)
-    local_dt = datetime.combine(d, time(23, 59, 59, 999999), tzinfo=tz)
+    local_dt = datetime.combine(d, dt_time(23, 59, 59, 999999), tzinfo=tz)
     return local_dt.astimezone(timezone.utc)

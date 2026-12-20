@@ -264,22 +264,29 @@ def resolve_fx_rate(
 
 
 def get_fx_status(db: Session) -> Dict[str, Any]:
+    from sqlalchemy import func, select
     stale_hours = get_setting_int(db, "FX_STALE_AFTER_HOURS", 36)
-    latest_snap = db.query(ExchangeRate).order_by(ExchangeRate.retrieved_at.desc()).first()
+    counts = db.execute(
+        select(
+            select(func.count(ExchangeRate.id)).scalar_subquery().label("snap_cnt"),
+            select(func.count(FxOverride.id)).where(FxOverride.is_active.is_(True)).scalar_subquery().label("ov_cnt"),
+        )
+    ).one()
+    latest_snap = db.query(ExchangeRate.rate_date, ExchangeRate.retrieved_at).order_by(ExchangeRate.retrieved_at.desc()).first()
     last_log = db.query(FxSyncLog).order_by(FxSyncLog.started_at.desc()).first()
     is_stale = True
     last_retrieved = None
     latest_rate_date = None
     if latest_snap:
-        last_retrieved = ensure_utc(latest_snap.retrieved_at)
-        latest_rate_date = latest_snap.rate_date.isoformat()
+        latest_rate_date = latest_snap[0].isoformat()
+        last_retrieved = ensure_utc(latest_snap[1])
         is_stale = (utc_now() - last_retrieved) > timedelta(hours=stale_hours)
     return {
         "provider": str(get_setting(db, "FX_PROVIDER", "frankfurter_v2")),
         "aed_usd_mode": str(get_setting(db, "FX_AED_USD_MODE", "MARKET_BLENDED")),
         "stale_after_hours": stale_hours,
-        "snapshot_count": db.query(ExchangeRate).count(),
-        "override_count": db.query(FxOverride).filter(FxOverride.is_active.is_(True)).count(),
+        "snapshot_count": counts.snap_cnt or 0,
+        "override_count": counts.ov_cnt or 0,
         "latest_rate_date": latest_rate_date,
         "last_retrieved_at": last_retrieved.isoformat() if last_retrieved else None,
         "is_stale": is_stale,
