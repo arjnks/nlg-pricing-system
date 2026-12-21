@@ -66,7 +66,7 @@ def build_comparison_excel(
     ]
     if target_currency:
         headers.extend([f"Converted Total ({target_currency})", "FX Rate Used", "FX Rate Date"])
-    headers.extend(["Free Time", "Container Weight", "Valid From", "Valid To", "Entry Date", "Validity", "Remarks"])
+    headers.extend(["Free Time", "Container Weight", "Load Port Agent", "Valid From", "Valid To", "Entry Date", "Validity", "Remarks"])
     if include_audit_meta:
         headers.extend(["Submitted By", "Revision Reason"])
 
@@ -136,6 +136,7 @@ def build_comparison_excel(
         row_vals.extend([
             sanitize_excel_text(_format_free_time(item)),
             wt,
+            sanitize_excel_text(item.get("load_port_agent_name") or ""),
             item["effective_date"],
             item["expiry_date"],
             item["entry_date"],
@@ -285,6 +286,7 @@ def build_comparison_pdf(
 
             _add_row("Validity Period", [f"{xml_escape(it['effective_date'])} to {xml_escape(it['expiry_date'])}<br/><font size='5.8'>{xml_escape(it['validity_flag'])}</font>" for it in chunk])
             _add_row("Free Time", [xml_escape(_format_free_time(it)) for it in chunk])
+            _add_row("Load Port Agent", [xml_escape(it.get("load_port_agent_name") or "-") for it in chunk])
             _add_row("Remarks", [xml_escape((it.get("remarks") or "-")[:90]) for it in chunk])
             _add_row("Entry Date", [xml_escape(it["entry_date"]) for it in chunk])
 

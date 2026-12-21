@@ -191,7 +191,10 @@ export function RateHistoryPage() {
               items.map((it) => (
                 <tr key={it.version_id} className="hover:bg-slate-50">
                   <td className="px-3 py-2 tabular-nums">{it.entry_date}</td>
-                  <td className="px-3 py-2 font-medium text-brand-navy">{it.carrier.name}</td>
+                  <td className="px-3 py-2">
+                    <div className="font-medium text-brand-navy">{it.carrier.name}</div>
+                    {it.load_port_agent_name && <div className="text-[10px] text-slate-500">Agent: {it.load_port_agent_name}</div>}
+                  </td>
                   <td className="px-3 py-2">{it.pol.name} → {it.pod.name}</td>
                   <td className="px-3 py-2">{it.equipment_type.display_name}</td>
                   <td className="px-3 py-2">
@@ -290,6 +293,7 @@ export function RateHistoryPage() {
                     <span className="tabular-nums text-slate-500">Entered {v.entry_date} | Valid {v.effective_date} → {v.expiry_date}</span>
                   </div>
                   {v.revision_reason && <div className="mt-1 text-slate-700"><strong>Reason:</strong> {v.revision_reason}</div>}
+                  {v.load_port_agent_name && <div className="mt-0.5 text-slate-600"><strong>Load Port Agent:</strong> {v.load_port_agent_name}</div>}
                   {v.submitted_by && <div className="mt-0.5 text-slate-500">Submitted by: {v.submitted_by.full_name}</div>}
                   <div className="mt-2 flex flex-wrap gap-2">
                     {(v.charges || []).filter((c: any) => c.effective_amount !== null).map((c: any) => (

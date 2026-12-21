@@ -355,6 +355,7 @@ class FreightRateVersion(Base):
 
     container_weight_value: Mapped[Optional[Decimal]] = mapped_column(Numeric(12, 3), nullable=True)
     container_weight_unit: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    load_port_agent_name: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
 
     remarks: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     revision_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -575,7 +576,7 @@ IMMUTABLE_RATE_COLS = {
     "primary_currency_code", "effective_date", "expiry_date",
     "free_time_combined_days", "free_time_demurrage_days", "free_time_detention_days",
     "free_time_notes", "container_weight_value", "container_weight_unit",
-    "remarks", "revision_reason", "source_type", "import_batch_id",
+    "load_port_agent_name", "remarks", "revision_reason", "source_type", "import_batch_id",
     "import_row_no", "entry_date", "submitted_by", "submitted_at",
 }
 

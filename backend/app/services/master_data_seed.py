@@ -223,6 +223,7 @@ STANDARD_IMPORT_COLUMNS = {
     "free_time_detention_days": ["detention days", "detention"],
     "container_weight_value": ["container weight", "weight", "max weight", "payload"],
     "container_weight_unit": ["weight unit", "unit"],
+    "load_port_agent_name": ["load port agent", "load port agent name", "pol agent", "origin agent", "agent name"],
     "remarks": ["remarks", "notes", "comments"],
     "charge:BASIC": ["basic freight", "ocean freight", "of", "base freight", "basic"],
     "charge:BAF": ["baf"],

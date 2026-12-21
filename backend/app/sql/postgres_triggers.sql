@@ -26,6 +26,7 @@ BEGIN
            OR NEW.free_time_notes IS DISTINCT FROM OLD.free_time_notes
            OR NEW.container_weight_value IS DISTINCT FROM OLD.container_weight_value
            OR NEW.container_weight_unit IS DISTINCT FROM OLD.container_weight_unit
+           OR NEW.load_port_agent_name IS DISTINCT FROM OLD.load_port_agent_name
            OR NEW.remarks IS DISTINCT FROM OLD.remarks
            OR NEW.revision_reason IS DISTINCT FROM OLD.revision_reason
            OR NEW.entry_date IS DISTINCT FROM OLD.entry_date

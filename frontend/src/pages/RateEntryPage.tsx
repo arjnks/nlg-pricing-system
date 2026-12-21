@@ -39,6 +39,7 @@ export function RateEntryPage() {
   const [ftDet, setFtDet] = useState('')
   const [weightVal, setWeightVal] = useState('')
   const [weightUnit, setWeightUnit] = useState('MT')
+  const [loadPortAgentName, setLoadPortAgentName] = useState('')
   const [remarks, setRemarks] = useState('')
   const [revisionReason, setRevisionReason] = useState('')
   const [charges, setCharges] = useState<Record<string, string>>({})
@@ -63,6 +64,7 @@ export function RateEntryPage() {
     setFtDet('')
     setWeightVal('')
     setWeightUnit('MT')
+    setLoadPortAgentName('')
     setRemarks('')
     setRevisionReason('')
     setCharges({})
@@ -100,6 +102,7 @@ export function RateEntryPage() {
       setFtDet(latest.free_time_detention_days?.toString() || '')
       setWeightVal(latest.container_weight_value || '')
       setWeightUnit(latest.container_weight_unit || 'MT')
+      setLoadPortAgentName(latest.load_port_agent_name || '')
       setRemarks(latest.remarks || '')
       const map: Record<string, string> = {}
       for (const ch of latest.charges || []) {
@@ -162,6 +165,7 @@ export function RateEntryPage() {
             free_time_detention_days: ftDet ? parseInt(ftDet, 10) : null,
             container_weight_value: weightVal ? weightVal : null,
             container_weight_unit: weightUnit,
+            load_port_agent_name: loadPortAgentName.trim(),
             remarks,
             save_as_draft: saveAsDraft,
             charges: chargeList,
@@ -196,6 +200,7 @@ export function RateEntryPage() {
             free_time_detention_days: ftDet ? parseInt(ftDet, 10) : null,
             container_weight_value: weightVal ? weightVal : null,
             container_weight_unit: weightUnit,
+            load_port_agent_name: loadPortAgentName.trim() || null,
             remarks,
             save_as_draft: saveAsDraft,
             charges: chargeList,
@@ -381,6 +386,18 @@ export function RateEntryPage() {
               <option value="lbs">lbs</option>
             </select>
           </div>
+        </div>
+
+        <div>
+          <label className="mb-1 block text-xs font-medium text-slate-700">Load Port Agent Name</label>
+          <input
+            type="text"
+            maxLength={160}
+            placeholder="Enter load port agent name..."
+            className="input-field"
+            value={loadPortAgentName}
+            onChange={(e) => setLoadPortAgentName(e.target.value)}
+          />
         </div>
 
         <div>

@@ -647,3 +647,49 @@ def test_08_healthcheck_regressions(ctx):
     me = c.get("/api/v1/auth/me", headers=t["admin"]).json()
     self_dis = c.patch(f"/api/v1/admin/users/{me['id']}", json={"is_active": False}, headers=t["admin"])
     assert self_dis.status_code == 400
+
+    # 5. Load Port Agent Name saved, returned in enquiry, preserved across revision, and exported safely
+    r_agent = c.post(
+        "/api/v1/rates",
+        json={
+            "carrier_id": refs["maersk_id"],
+            "pol_id": refs["shanghai_id"],
+            "pod_id": refs["jebel_ali_id"],
+            "equipment_type_id": refs["eq40hc_id"],
+            "rate_category_id": refs["spot_id"],
+            "commodity_id": refs["general_id"],
+            "primary_currency_code": "USD",
+            "effective_date": today.isoformat(),
+            "expiry_date": (today + timedelta(days=15)).isoformat(),
+            "load_port_agent_name": "Cosco & Partners Agency",
+            "charges": [{"charge_code": "BASIC", "amount": 2450}],
+        },
+        headers=t["pricing"],
+    )
+    assert r_agent.status_code == 201, r_agent.text
+    ag_series = r_agent.json()["rate"]["series_id"]
+    assert r_agent.json()["rate"]["load_port_agent_name"] == "Cosco & Partners Agency"
+
+    enq_ag = c.get(
+        "/api/v1/enquiry/search",
+        params={"pol_id": refs["shanghai_id"], "pod_id": refs["jebel_ali_id"], "equipment_type_id": refs["eq40hc_id"]},
+        headers=t["viewer"],
+    )
+    assert any(it.get("load_port_agent_name") == "Cosco & Partners Agency" for it in enq_ag.json()["items"])
+
+    # Revising without specifying load_port_agent_name preserves prior value
+    rev_ag = c.post(
+        f"/api/v1/rates/{ag_series}/revisions",
+        json={"revision_reason": "Updated ocean rate", "charges": [{"charge_code": "BASIC", "amount": 2500}]},
+        headers=t["pricing"],
+    )
+    assert rev_ag.status_code == 201
+    assert rev_ag.json()["rate"]["load_port_agent_name"] == "Cosco & Partners Agency"
+
+    # PDF with '&' in agent name must succeed
+    pdf_ag = c.post(
+        "/api/v1/exports/comparison/pdf",
+        json={"pol_id": refs["shanghai_id"], "pod_id": refs["jebel_ali_id"], "equipment_type_id": refs["eq40hc_id"]},
+        headers=t["viewer"],
+    )
+    assert pdf_ag.status_code == 200 and pdf_ag.content[:4] == b"%PDF"

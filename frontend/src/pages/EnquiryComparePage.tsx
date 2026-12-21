@@ -333,6 +333,14 @@ export function EnquiryComparePage() {
                 ))}
               </tr>
               <tr>
+                <td className="sticky left-0 z-10 bg-white px-3 py-2 font-medium text-slate-700">Load Port Agent</td>
+                {items.map((it) => (
+                  <td key={it.version_id} className="border-l border-slate-100 px-3 py-2 text-slate-700">
+                    {it.load_port_agent_name || '-'}
+                  </td>
+                ))}
+              </tr>
+              <tr>
                 <td className="sticky left-0 z-10 bg-white px-3 py-2 font-medium text-slate-700">Remarks</td>
                 {items.map((it) => (
                   <td key={it.version_id} className="border-l border-slate-100 px-3 py-2 text-slate-600">

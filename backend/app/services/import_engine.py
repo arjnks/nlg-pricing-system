@@ -65,6 +65,7 @@ STANDARD_TEMPLATE_HEADERS = [
     "Detention Days",
     "Container Weight",
     "Weight Unit",
+    "Load Port Agent",
     "Remarks",
 ]
 
@@ -542,6 +543,7 @@ def _validate_and_stage_rows(
                 "free_time_detention_days": ft_det,
                 "container_weight_value": str(wt_val) if wt_val is not None else None,
                 "container_weight_unit": str(_cell(row_vals, "container_weight_unit") or "").strip() or None,
+                "load_port_agent_name": str(_cell(row_vals, "load_port_agent_name") or "").strip() or None,
                 "remarks": str(_cell(row_vals, "remarks") or "").strip() or None,
                 "charges": charges_out,
             }
@@ -777,6 +779,7 @@ def confirm_import_batch(
                 "free_time_detention_days": np.get("free_time_detention_days"),
                 "container_weight_value": np.get("container_weight_value"),
                 "container_weight_unit": np.get("container_weight_unit"),
+                "load_port_agent_name": np.get("load_port_agent_name"),
                 "remarks": np.get("remarks"),
                 "charges": np.get("charges", []),
                 "save_as_draft": False,

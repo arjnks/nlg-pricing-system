@@ -377,6 +377,7 @@ def create_rate(
         free_time_notes=payload.get("free_time_notes"),
         container_weight_value=weight_val,
         container_weight_unit=weight_unit,
+        load_port_agent_name=(str(payload.get("load_port_agent_name")).strip()[:160] or None) if payload.get("load_port_agent_name") is not None else None,
         remarks=payload.get("remarks"),
         revision_reason=None,
         source_type=source_type,
@@ -501,6 +502,11 @@ def revise_rate(
         free_time_notes=_keep("free_time_notes", latest.free_time_notes),
         container_weight_value=weight_val,
         container_weight_unit=weight_unit,
+        load_port_agent_name=(
+            latest.load_port_agent_name
+            if payload.get("load_port_agent_name") is None
+            else (str(payload.get("load_port_agent_name")).strip()[:160] or None)
+        ),
         remarks=_keep("remarks", latest.remarks),
         revision_reason=reason,
         source_type="MANUAL",
@@ -840,6 +846,7 @@ def serialize_rate_version(
         "free_time_notes": version.free_time_notes,
         "container_weight_value": str(version.container_weight_value) if version.container_weight_value is not None else None,
         "container_weight_unit": version.container_weight_unit,
+        "load_port_agent_name": version.load_port_agent_name,
         "remarks": version.remarks,
         "source_type": version.source_type,
         **breakdown,

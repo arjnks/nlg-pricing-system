@@ -23,6 +23,7 @@ const MAP_TARGETS = [
   { key: 'charge:LSS', label: 'LSS' },
   { key: 'charge:EBS', label: 'EBS' },
   { key: 'charge:LUMPSUM', label: 'Lumpsum' },
+  { key: 'load_port_agent_name', label: 'Load Port Agent' },
   { key: 'matrix_equip:20GP', label: "Matrix 20' Rate" },
   { key: 'matrix_equip:40GP', label: "Matrix 40' Rate" },
   { key: 'matrix_equip:40HC', label: "Matrix 40' HC Rate" },
