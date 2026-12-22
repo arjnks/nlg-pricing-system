@@ -693,3 +693,63 @@ def test_08_healthcheck_regressions(ctx):
         headers=t["viewer"],
     )
     assert pdf_ag.status_code == 200 and pdf_ag.content[:4] == b"%PDF"
+
+    # 6. Load Port Agent Master CRUD, RBAC, duplicate prevention, and rate linkage
+    assert c.post("/api/v1/masters/load-port-agents", json={"name": "Unauthorized Agent"}, headers=t["viewer"]).status_code == 403
+    assert c.post("/api/v1/masters/load-port-agents", json={"name": "Unauthorized Agent"}, headers=t["pricing"]).status_code == 403
+
+    ag_create = c.post(
+        "/api/v1/masters/load-port-agents",
+        json={"name": "Gulf Maritime Agency", "country": "UAE", "contact_info": "ops@gma.example"},
+        headers=t["admin"],
+    )
+    assert ag_create.status_code == 201, ag_create.text
+    ag_id = ag_create.json()["id"]
+    assert c.post("/api/v1/masters/load-port-agents", json={"name": "gulf maritime agency"}, headers=t["admin"]).status_code == 409
+
+    # Viewer can read master list
+    ag_list = c.get("/api/v1/masters/load-port-agents", headers=t["viewer"])
+    assert ag_list.status_code == 200 and any(a["id"] == ag_id for a in ag_list.json())
+
+    # Rate created using master ID snapshots canonical name
+    r_master_ag = c.post(
+        "/api/v1/rates",
+        json={
+            "carrier_id": refs["maersk_id"],
+            "pol_id": refs["shanghai_id"],
+            "pod_id": refs["jebel_ali_id"],
+            "equipment_type_id": refs["eq20_id"],
+            "rate_category_id": refs["spot_id"],
+            "commodity_id": refs["general_id"],
+            "primary_currency_code": "USD",
+            "effective_date": today.isoformat(),
+            "expiry_date": (today + timedelta(days=10)).isoformat(),
+            "load_port_agent_id": ag_id,
+            "charges": [{"charge_code": "BASIC", "amount": 1310}],
+        },
+        headers=t["pricing"],
+    )
+    assert r_master_ag.status_code == 201, r_master_ag.text
+    assert r_master_ag.json()["rate"]["load_port_agent_id"] == ag_id
+    assert r_master_ag.json()["rate"]["load_port_agent_name"] == "Gulf Maritime Agency"
+
+    # Deactivated agent cannot be used on new rates
+    assert c.patch(f"/api/v1/masters/load-port-agents/{ag_id}", json={"is_active": False}, headers=t["admin"]).status_code == 200
+    r_inactive_ag = c.post(
+        "/api/v1/rates",
+        json={
+            "carrier_id": refs["maersk_id"],
+            "pol_id": refs["shanghai_id"],
+            "pod_id": refs["jebel_ali_id"],
+            "equipment_type_id": refs["eq20_id"],
+            "rate_category_id": refs["spot_id"],
+            "commodity_id": refs["general_id"],
+            "primary_currency_code": "USD",
+            "effective_date": today.isoformat(),
+            "expiry_date": (today + timedelta(days=10)).isoformat(),
+            "load_port_agent_id": ag_id,
+            "charges": [{"charge_code": "BASIC", "amount": 1320}],
+        },
+        headers=t["pricing"],
+    )
+    assert r_inactive_ag.status_code == 400

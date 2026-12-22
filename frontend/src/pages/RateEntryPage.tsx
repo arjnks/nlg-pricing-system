@@ -22,6 +22,7 @@ export function RateEntryPage() {
 
   const [carriers, setCarriers] = useState<any[]>([])
   const [ports, setPorts] = useState<any[]>([])
+  const [agents, setAgents] = useState<any[]>([])
   const [refData, setRefData] = useState<any>(null)
 
   const [carrierId, setCarrierId] = useState('')
@@ -39,6 +40,7 @@ export function RateEntryPage() {
   const [ftDet, setFtDet] = useState('')
   const [weightVal, setWeightVal] = useState('')
   const [weightUnit, setWeightUnit] = useState('MT')
+  const [loadPortAgentId, setLoadPortAgentId] = useState('')
   const [loadPortAgentName, setLoadPortAgentName] = useState('')
   const [remarks, setRemarks] = useState('')
   const [revisionReason, setRevisionReason] = useState('')
@@ -64,6 +66,7 @@ export function RateEntryPage() {
     setFtDet('')
     setWeightVal('')
     setWeightUnit('MT')
+    setLoadPortAgentId('')
     setLoadPortAgentName('')
     setRemarks('')
     setRevisionReason('')
@@ -74,10 +77,12 @@ export function RateEntryPage() {
     Promise.all([
       apiRequest('/api/v1/masters/carriers'),
       apiRequest('/api/v1/masters/ports'),
+      apiRequest('/api/v1/masters/load-port-agents'),
       apiRequest('/api/v1/masters/reference'),
-    ]).then(([c, p, r]) => {
+    ]).then(([c, p, a, r]) => {
       setCarriers(c)
       setPorts(p)
+      setAgents(a)
       setRefData(r)
     })
   }, [reviseSeriesId])
@@ -102,6 +107,7 @@ export function RateEntryPage() {
       setFtDet(latest.free_time_detention_days?.toString() || '')
       setWeightVal(latest.container_weight_value || '')
       setWeightUnit(latest.container_weight_unit || 'MT')
+      setLoadPortAgentId(latest.load_port_agent_id || '')
       setLoadPortAgentName(latest.load_port_agent_name || '')
       setRemarks(latest.remarks || '')
       const map: Record<string, string> = {}
@@ -165,7 +171,8 @@ export function RateEntryPage() {
             free_time_detention_days: ftDet ? parseInt(ftDet, 10) : null,
             container_weight_value: weightVal ? weightVal : null,
             container_weight_unit: weightUnit,
-            load_port_agent_name: loadPortAgentName.trim(),
+            load_port_agent_id: loadPortAgentId || null,
+            load_port_agent_name: loadPortAgentId ? null : loadPortAgentName.trim(),
             remarks,
             save_as_draft: saveAsDraft,
             charges: chargeList,
@@ -200,7 +207,8 @@ export function RateEntryPage() {
             free_time_detention_days: ftDet ? parseInt(ftDet, 10) : null,
             container_weight_value: weightVal ? weightVal : null,
             container_weight_unit: weightUnit,
-            load_port_agent_name: loadPortAgentName.trim() || null,
+            load_port_agent_id: loadPortAgentId || null,
+            load_port_agent_name: loadPortAgentId ? null : (loadPortAgentName.trim() || null),
             remarks,
             save_as_draft: saveAsDraft,
             charges: chargeList,
@@ -388,16 +396,37 @@ export function RateEntryPage() {
           </div>
         </div>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-700">Load Port Agent Name</label>
-          <input
-            type="text"
-            maxLength={160}
-            placeholder="Enter load port agent name..."
-            className="input-field"
-            value={loadPortAgentName}
-            onChange={(e) => setLoadPortAgentName(e.target.value)}
-          />
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">Load Port Agent (from Master)</label>
+            <SearchableSelect
+              allowClear
+              options={agents.map((a) => ({ value: a.id, label: a.name, sublabel: a.country || '' }))}
+              value={loadPortAgentId}
+              onChange={(val) => {
+                setLoadPortAgentId(val)
+                if (val) {
+                  const found = agents.find((a) => a.id === val)
+                  setLoadPortAgentName(found?.name || '')
+                } else {
+                  setLoadPortAgentName('')
+                }
+              }}
+              placeholder="Select load port agent (optional)..."
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">Or Enter Agent Name Manually</label>
+            <input
+              type="text"
+              maxLength={160}
+              disabled={!!loadPortAgentId}
+              placeholder={loadPortAgentId ? 'Selected from master' : 'Enter agent name if not in master...'}
+              className="input-field disabled:bg-slate-100"
+              value={loadPortAgentName}
+              onChange={(e) => setLoadPortAgentName(e.target.value)}
+            />
+          </div>
         </div>
 
         <div>

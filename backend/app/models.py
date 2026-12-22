@@ -214,6 +214,22 @@ class PortAlias(Base):
     port: Mapped["Port"] = relationship(back_populates="aliases")
 
 
+class LoadPortAgent(Base):
+    __tablename__ = "load_port_agents"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    normalized_name: Mapped[str] = mapped_column(String(160), unique=True, nullable=False)
+    country: Mapped[Optional[str]] = mapped_column(String(120), nullable=True)
+    contact_info: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_by: Mapped[Optional[str]] = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    updated_by: Mapped[Optional[str]] = mapped_column(String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+
 class EquipmentType(Base):
     __tablename__ = "equipment_types"
 
@@ -355,6 +371,7 @@ class FreightRateVersion(Base):
 
     container_weight_value: Mapped[Optional[Decimal]] = mapped_column(Numeric(12, 3), nullable=True)
     container_weight_unit: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    load_port_agent_id: Mapped[Optional[str]] = mapped_column(String(36), ForeignKey("load_port_agents.id", ondelete="RESTRICT"), nullable=True)
     load_port_agent_name: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
 
     remarks: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
@@ -576,7 +593,7 @@ IMMUTABLE_RATE_COLS = {
     "primary_currency_code", "effective_date", "expiry_date",
     "free_time_combined_days", "free_time_demurrage_days", "free_time_detention_days",
     "free_time_notes", "container_weight_value", "container_weight_unit",
-    "load_port_agent_name", "remarks", "revision_reason", "source_type", "import_batch_id",
+    "load_port_agent_id", "load_port_agent_name", "remarks", "revision_reason", "source_type", "import_batch_id",
     "import_row_no", "entry_date", "submitted_by", "submitted_at",
 }
 

@@ -48,6 +48,7 @@ class RateCreateIn(BaseModel):
     free_time_notes: Optional[str] = None
     container_weight_value: Optional[Decimal] = None
     container_weight_unit: Optional[str] = None
+    load_port_agent_id: Optional[str] = None
     load_port_agent_name: Optional[str] = None
     remarks: Optional[str] = None
     save_as_draft: bool = False
@@ -66,6 +67,7 @@ class RateReviseIn(BaseModel):
     free_time_notes: Optional[str] = None
     container_weight_value: Optional[Decimal] = None
     container_weight_unit: Optional[str] = None
+    load_port_agent_id: Optional[str] = None
     load_port_agent_name: Optional[str] = None
     remarks: Optional[str] = None
     save_as_draft: bool = False

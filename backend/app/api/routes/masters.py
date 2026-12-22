@@ -14,6 +14,7 @@ from app.models import (
     Commodity,
     Currency,
     EquipmentType,
+    LoadPortAgent,
     Port,
     PortAlias,
     RateCategory,
@@ -79,6 +80,21 @@ class SimpleMasterCreate(BaseModel):
     is_restricted: Optional[bool] = True
     default_basis: Optional[str] = "UNKNOWN"
     teu_factor: Optional[float] = 1.0
+
+
+class LoadPortAgentCreate(BaseModel):
+    name: str
+    country: Optional[str] = None
+    contact_info: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class LoadPortAgentUpdate(BaseModel):
+    name: Optional[str] = None
+    country: Optional[str] = None
+    contact_info: Optional[str] = None
+    notes: Optional[str] = None
+    is_active: Optional[bool] = None
 
 
 # --- Carriers ---
@@ -320,6 +336,92 @@ def add_port_alias(
     log_event(db, action="PORT_ALIAS_ADD", entity_type="port_aliases", entity_id=port_id, actor_user_id=user.id, after_state={"alias": payload.alias})
     db.commit()
     return {"id": al.id, "alias": al.alias}
+
+
+# --- Load Port Agents ---
+@router.get("/load-port-agents")
+def list_load_port_agents(
+    q: Optional[str] = Query(default=None),
+    include_inactive: bool = False,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permission("master:read")),
+):
+    query = db.query(LoadPortAgent)
+    if not include_inactive:
+        query = query.filter(LoadPortAgent.is_active.is_(True))
+    if q:
+        like = f"%{q.strip()}%"
+        query = query.filter(or_(LoadPortAgent.name.ilike(like), LoadPortAgent.country.ilike(like)))
+    rows = query.order_by(LoadPortAgent.name.asc()).all()
+    return [
+        {
+            "id": a.id,
+            "name": a.name,
+            "country": a.country,
+            "contact_info": a.contact_info,
+            "notes": a.notes,
+            "is_active": a.is_active,
+        }
+        for a in rows
+    ]
+
+
+@router.post("/load-port-agents", status_code=201)
+def create_load_port_agent(
+    payload: LoadPortAgentCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permission("master:write")),
+):
+    nk = normalize_key(payload.name)
+    if not nk:
+        raise HTTPException(status_code=400, detail="Load port agent name is required")
+    if db.query(LoadPortAgent).filter(LoadPortAgent.normalized_name == nk).first():
+        raise HTTPException(status_code=409, detail=f"Duplicate load port agent: '{payload.name}'")
+    a = LoadPortAgent(
+        name=payload.name.strip()[:160],
+        normalized_name=nk,
+        country=payload.country.strip() if payload.country else None,
+        contact_info=payload.contact_info.strip() if payload.contact_info else None,
+        notes=payload.notes.strip() if payload.notes else None,
+        is_active=True,
+        created_by=user.id,
+        updated_by=user.id,
+    )
+    db.add(a)
+    db.flush()
+    log_event(db, action="LOAD_PORT_AGENT_CREATE", entity_type="load_port_agents", entity_id=a.id, actor_user_id=user.id, after_state={"name": a.name, "country": a.country})
+    db.commit()
+    db.refresh(a)
+    return {"id": a.id, "name": a.name, "country": a.country, "contact_info": a.contact_info, "notes": a.notes, "is_active": a.is_active}
+
+
+@router.patch("/load-port-agents/{agent_id}")
+def update_load_port_agent(
+    agent_id: str,
+    payload: LoadPortAgentUpdate,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_permission("master:write")),
+):
+    a = db.query(LoadPortAgent).filter(LoadPortAgent.id == agent_id).first()
+    if not a:
+        raise HTTPException(status_code=404, detail="Load port agent not found")
+    before = {"name": a.name, "country": a.country, "contact_info": a.contact_info, "is_active": a.is_active}
+    if payload.name is not None:
+        nk = normalize_key(payload.name)
+        if not nk:
+            raise HTTPException(status_code=400, detail="Load port agent name cannot be empty")
+        if db.query(LoadPortAgent).filter(LoadPortAgent.normalized_name == nk, LoadPortAgent.id != agent_id).first():
+            raise HTTPException(status_code=409, detail="Another load port agent already uses that name")
+        a.name = payload.name.strip()[:160]
+        a.normalized_name = nk
+    for field in ("country", "contact_info", "notes", "is_active"):
+        val = getattr(payload, field)
+        if val is not None:
+            setattr(a, field, val.strip() if isinstance(val, str) else val)
+    a.updated_by = user.id
+    log_event(db, action="LOAD_PORT_AGENT_UPDATE", entity_type="load_port_agents", entity_id=a.id, actor_user_id=user.id, before_state=before, after_state={"name": a.name, "is_active": a.is_active})
+    db.commit()
+    return {"id": a.id, "name": a.name, "is_active": a.is_active}
 
 
 # --- Reference Masters (Equipment, Charges, Commodities, Categories, Currencies) ---

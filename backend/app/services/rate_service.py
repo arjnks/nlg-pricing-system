@@ -15,6 +15,7 @@ from app.models import (
     EquipmentType,
     FreightRateSeries,
     FreightRateVersion,
+    LoadPortAgent,
     Port,
     RateCategory,
     RateChargeLine,
@@ -22,6 +23,7 @@ from app.models import (
 )
 from app.services.audit import log_event
 from app.services.fx_service import resolve_fx_rate
+from app.services.master_data_seed import normalize_key
 from app.services.settings_service import (
     business_today,
     end_of_business_day_utc,
@@ -255,6 +257,27 @@ def _auto_compute_itemized_lumpsum(db: Session, version: FreightRateVersion, lin
         )
 
 
+def _resolve_load_port_agent(
+    db: Session,
+    agent_id: Optional[str],
+    agent_name: Optional[str],
+) -> Tuple[Optional[str], Optional[str]]:
+    if agent_id:
+        ag = db.query(LoadPortAgent).filter(LoadPortAgent.id == agent_id, LoadPortAgent.is_active.is_(True)).first()
+        if not ag:
+            raise HTTPException(status_code=400, detail="Load port agent not found or inactive")
+        return ag.id, ag.name
+    if agent_name is not None:
+        cleaned = str(agent_name).strip()[:160]
+        if not cleaned:
+            return None, None
+        matched = db.query(LoadPortAgent).filter(LoadPortAgent.normalized_name == normalize_key(cleaned)).first()
+        if matched:
+            return matched.id, matched.name
+        return None, cleaned
+    return None, None
+
+
 def create_rate(
     db: Session,
     *,
@@ -362,6 +385,12 @@ def create_rate(
     db.add(series)
     db.flush()
 
+    agent_id_val, agent_name_val = _resolve_load_port_agent(
+        db,
+        payload.get("load_port_agent_id"),
+        payload.get("load_port_agent_name"),
+    )
+
     version = FreightRateVersion(
         series_id=series.id,
         version_no=1,
@@ -377,7 +406,8 @@ def create_rate(
         free_time_notes=payload.get("free_time_notes"),
         container_weight_value=weight_val,
         container_weight_unit=weight_unit,
-        load_port_agent_name=(str(payload.get("load_port_agent_name")).strip()[:160] or None) if payload.get("load_port_agent_name") is not None else None,
+        load_port_agent_id=agent_id_val,
+        load_port_agent_name=agent_name_val,
         remarks=payload.get("remarks"),
         revision_reason=None,
         source_type=source_type,
@@ -487,6 +517,15 @@ def revise_rate(
         val = payload.get(key)
         return prev_val if val is None else val
 
+    if payload.get("load_port_agent_id") is not None or payload.get("load_port_agent_name") is not None:
+        rev_agent_id, rev_agent_name = _resolve_load_port_agent(
+            db,
+            payload.get("load_port_agent_id") or None,
+            payload.get("load_port_agent_name"),
+        )
+    else:
+        rev_agent_id, rev_agent_name = latest.load_port_agent_id, latest.load_port_agent_name
+
     new_version = FreightRateVersion(
         series_id=series_id,
         version_no=latest.version_no + 1,
@@ -502,11 +541,8 @@ def revise_rate(
         free_time_notes=_keep("free_time_notes", latest.free_time_notes),
         container_weight_value=weight_val,
         container_weight_unit=weight_unit,
-        load_port_agent_name=(
-            latest.load_port_agent_name
-            if payload.get("load_port_agent_name") is None
-            else (str(payload.get("load_port_agent_name")).strip()[:160] or None)
-        ),
+        load_port_agent_id=rev_agent_id,
+        load_port_agent_name=rev_agent_name,
         remarks=_keep("remarks", latest.remarks),
         revision_reason=reason,
         source_type="MANUAL",
@@ -846,6 +882,7 @@ def serialize_rate_version(
         "free_time_notes": version.free_time_notes,
         "container_weight_value": str(version.container_weight_value) if version.container_weight_value is not None else None,
         "container_weight_unit": version.container_weight_unit,
+        "load_port_agent_id": version.load_port_agent_id,
         "load_port_agent_name": version.load_port_agent_name,
         "remarks": version.remarks,
         "source_type": version.source_type,

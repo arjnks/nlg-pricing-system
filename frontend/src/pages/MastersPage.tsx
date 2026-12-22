@@ -5,9 +5,10 @@ import { useAuth } from '../lib/auth'
 export function MastersPage() {
   const { hasPerm } = useAuth()
   const canWrite = hasPerm('master:write')
-  const [tab, setTab] = useState<'carriers' | 'ports' | 'reference'>('carriers')
+    const [tab, setTab] = useState<'carriers' | 'ports' | 'agents' | 'reference'>('carriers')
   const [carriers, setCarriers] = useState<any[]>([])
   const [ports, setPorts] = useState<any[]>([])
+  const [agents, setAgents] = useState<any[]>([])
   const [refData, setRefData] = useState<any>(null)
   const [search, setSearch] = useState('')
   const [error, setError] = useState('')
@@ -15,15 +16,18 @@ export function MastersPage() {
 
   const [newCarrier, setNewCarrier] = useState({ name: '', scac_code: '' })
   const [newPort, setNewPort] = useState({ name: '', country: '', unlocode: '', location_type: 'SEAPORT' })
+  const [newAgent, setNewAgent] = useState({ name: '', country: '', contact_info: '', notes: '' })
 
   const loadAll = async () => {
-    const [c, p, r] = await Promise.all([
+    const [c, p, a, r] = await Promise.all([
       apiRequest('/api/v1/masters/carriers?include_inactive=true'),
       apiRequest('/api/v1/masters/ports?include_inactive=true'),
+      apiRequest('/api/v1/masters/load-port-agents?include_inactive=true'),
       apiRequest('/api/v1/masters/reference'),
     ])
     setCarriers(c)
     setPorts(p)
+    setAgents(a)
     setRefData(r)
   }
 
@@ -53,7 +57,18 @@ export function MastersPage() {
     } catch (err: any) { setError(err.message) }
   }
 
-  const toggleActive = async (kind: 'carriers' | 'ports', row: any) => {
+  const addAgent = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setError(''); setMsg('')
+    try {
+      await apiRequest('/api/v1/masters/load-port-agents', { method: 'POST', body: JSON.stringify(newAgent) })
+      setNewAgent({ name: '', country: '', contact_info: '', notes: '' })
+      setMsg('Load port agent added.')
+      loadAll()
+    } catch (err: any) { setError(err.message) }
+  }
+
+  const toggleActive = async (kind: 'carriers' | 'ports' | 'load-port-agents', row: any) => {
     await apiRequest(`/api/v1/masters/${kind}/${row.id}`, {
       method: 'PATCH',
       body: JSON.stringify({ is_active: !row.is_active }),
@@ -72,6 +87,7 @@ export function MastersPage() {
   const q = search.trim().toLowerCase()
   const filteredCarriers = q ? carriers.filter((c) => c.name.toLowerCase().includes(q) || (c.scac_code || '').toLowerCase().includes(q)) : carriers
   const filteredPorts = q ? ports.filter((p) => p.name.toLowerCase().includes(q) || p.country.toLowerCase().includes(q) || (p.unlocode || '').toLowerCase().includes(q)) : ports
+  const filteredAgents = q ? agents.filter((a) => a.name.toLowerCase().includes(q) || (a.country || '').toLowerCase().includes(q) || (a.contact_info || '').toLowerCase().includes(q)) : agents
 
   return (
     <div className="space-y-5">
@@ -84,6 +100,7 @@ export function MastersPage() {
         <div className="flex gap-1 rounded-md bg-slate-200 p-1 text-xs font-medium">
           <button type="button" onClick={() => setTab('carriers')} className={`rounded px-3 py-1.5 ${tab === 'carriers' ? 'bg-white text-brand-navy shadow-sm' : 'text-slate-600'}`}>Carriers ({carriers.length})</button>
           <button type="button" onClick={() => setTab('ports')} className={`rounded px-3 py-1.5 ${tab === 'ports' ? 'bg-white text-brand-navy shadow-sm' : 'text-slate-600'}`}>Ports ({ports.length})</button>
+          <button type="button" onClick={() => setTab('agents')} className={`rounded px-3 py-1.5 ${tab === 'agents' ? 'bg-white text-brand-navy shadow-sm' : 'text-slate-600'}`}>Load Port Agents ({agents.length})</button>
           <button type="button" onClick={() => setTab('reference')} className={`rounded px-3 py-1.5 ${tab === 'reference' ? 'bg-white text-brand-navy shadow-sm' : 'text-slate-600'}`}>Equipment / Charges / Other</button>
         </div>
         {tab !== 'reference' && (
@@ -189,6 +206,64 @@ export function MastersPage() {
                     )}
                   </tr>
                 ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {tab === 'agents' && (
+        <div className="space-y-4">
+          {canWrite && (
+            <form onSubmit={addAgent} className="card flex flex-wrap gap-2 p-3">
+              <input required placeholder="Agent name *" className="input-field w-60" value={newAgent.name} onChange={(e) => setNewAgent({ ...newAgent, name: e.target.value })} />
+              <input placeholder="Country (optional)" className="input-field w-40" value={newAgent.country} onChange={(e) => setNewAgent({ ...newAgent, country: e.target.value })} />
+              <input placeholder="Contact / Email / Phone" className="input-field w-56" value={newAgent.contact_info} onChange={(e) => setNewAgent({ ...newAgent, contact_info: e.target.value })} />
+              <input placeholder="Notes (optional)" className="input-field w-52" value={newAgent.notes} onChange={(e) => setNewAgent({ ...newAgent, notes: e.target.value })} />
+              <button type="submit" className="btn-primary">Add Agent</button>
+            </form>
+          )}
+          <div className="card overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
+                <tr>
+                  <th className="px-3 py-2">Agent Name</th>
+                  <th className="px-3 py-2">Country</th>
+                  <th className="px-3 py-2">Contact Info</th>
+                  <th className="px-3 py-2">Notes</th>
+                  <th className="px-3 py-2">Status</th>
+                  {canWrite && <th className="px-3 py-2 text-right">Actions</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredAgents.length === 0 ? (
+                  <tr>
+                    <td colSpan={canWrite ? 6 : 5} className="px-3 py-6 text-center text-slate-500">
+                      No load port agents configured yet.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredAgents.map((a) => (
+                    <tr key={a.id}>
+                      <td className="px-3 py-2 font-medium text-brand-navy">{a.name}</td>
+                      <td className="px-3 py-2">{a.country || '-'}</td>
+                      <td className="px-3 py-2">{a.contact_info || '-'}</td>
+                      <td className="px-3 py-2 text-slate-600">{a.notes || ''}</td>
+                      <td className="px-3 py-2">
+                        <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${a.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
+                          {a.is_active ? 'Active' : 'Inactive'}
+                        </span>
+                      </td>
+                      {canWrite && (
+                        <td className="px-3 py-2 text-right">
+                          <button type="button" onClick={() => toggleActive('load-port-agents', a)} className="text-brand-navy hover:underline">
+                            {a.is_active ? 'Deactivate' : 'Activate'}
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
