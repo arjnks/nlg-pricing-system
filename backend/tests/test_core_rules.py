@@ -753,3 +753,30 @@ def test_08_healthcheck_regressions(ctx):
         headers=t["pricing"],
     )
     assert r_inactive_ag.status_code == 400
+
+    # 7. Editable reference masters (Equipment, Charge Types, Commodities, Rate Categories, Currencies) + RBAC
+    assert c.post("/api/v1/masters/rate-categories", json={"code": "PROMO", "name": "Promo"}, headers=t["viewer"]).status_code == 403
+    assert c.post("/api/v1/masters/currencies", json={"code": "SAR", "name": "Saudi Riyal", "symbol": "SAR"}, headers=t["pricing"]).status_code == 403
+
+    eq_new = c.post("/api/v1/masters/equipment-types", json={"code": "40FR", "name": "40' FR", "teu_factor": 2.0}, headers=t["admin"])
+    assert eq_new.status_code == 201
+    assert c.patch(f"/api/v1/masters/equipment-types/{eq_new.json()['id']}", json={"display_name": "40' Flat Rack"}, headers=t["admin"]).status_code == 200
+
+    ch_new = c.post("/api/v1/masters/charge-types", json={"code": "THC", "name": "Terminal Handling", "default_basis": "PER_CONTAINER"}, headers=t["admin"])
+    assert ch_new.status_code == 201
+    assert c.patch(f"/api/v1/masters/charge-types/{ch_new.json()['id']}", json={"default_basis": "PER_TEU"}, headers=t["admin"]).json()["default_basis"] == "PER_TEU"
+
+    cm_new = c.post("/api/v1/masters/commodities", json={"code": "HAZMAT", "name": "Hazmat", "is_restricted": True}, headers=t["admin"])
+    assert cm_new.status_code == 201
+    assert c.patch(f"/api/v1/masters/commodities/{cm_new.json()['id']}", json={"is_restricted": False, "is_active": False}, headers=t["admin"]).status_code == 200
+    # Inactive commodity excluded from default /reference, included with include_inactive=true
+    assert all(x["code"] != "HAZMAT" for x in c.get("/api/v1/masters/reference", headers=t["viewer"]).json()["commodities"])
+    assert any(x["code"] == "HAZMAT" for x in c.get("/api/v1/masters/reference?include_inactive=true", headers=t["admin"]).json()["commodities"])
+
+    rc_new = c.post("/api/v1/masters/rate-categories", json={"code": "PROMO", "name": "Promo Rate"}, headers=t["admin"])
+    assert rc_new.status_code == 201
+    assert c.patch(f"/api/v1/masters/rate-categories/{rc_new.json()['id']}", json={"name": "Promotional Rate"}, headers=t["admin"]).status_code == 200
+
+    cu_new = c.post("/api/v1/masters/currencies", json={"code": "SAR", "name": "Saudi Riyal", "symbol": "SAR"}, headers=t["admin"])
+    assert cu_new.status_code == 201
+    assert c.patch("/api/v1/masters/currencies/SAR", json={"symbol": "SR", "is_active": False}, headers=t["admin"]).status_code == 200

@@ -424,32 +424,92 @@ def update_load_port_agent(
     return {"id": a.id, "name": a.name, "is_active": a.is_active}
 
 
+VALID_CHARGE_BASES = ("PER_CONTAINER", "PER_TEU", "PER_BL", "PER_SHIPMENT", "PER_MT", "FLAT", "UNKNOWN")
+
+
+class EquipmentUpdate(BaseModel):
+    display_name: Optional[str] = None
+    teu_factor: Optional[float] = None
+    sort_order: Optional[int] = None
+    is_active: Optional[bool] = None
+
+
+class ChargeTypeUpdate(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    default_basis: Optional[str] = None
+    sort_order: Optional[int] = None
+    is_active: Optional[bool] = None
+
+
+class CommodityUpdate(BaseModel):
+    name: Optional[str] = None
+    is_restricted: Optional[bool] = None
+    is_active: Optional[bool] = None
+
+
+class RateCategoryCreate(BaseModel):
+    code: str
+    name: str
+
+
+class RateCategoryUpdate(BaseModel):
+    name: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
+class CurrencyCreate(BaseModel):
+    code: str
+    name: str
+    symbol: str
+    minor_unit: int = 2
+
+
+class CurrencyUpdate(BaseModel):
+    name: Optional[str] = None
+    symbol: Optional[str] = None
+    minor_unit: Optional[int] = None
+    is_active: Optional[bool] = None
+
+
 # --- Reference Masters (Equipment, Charges, Commodities, Categories, Currencies) ---
 @router.get("/reference")
 def get_all_reference_masters(
+    include_inactive: bool = False,
     db: Session = Depends(get_db),
     user: User = Depends(require_permission("master:read")),
 ):
+    eq_q = db.query(EquipmentType)
+    ct_q = db.query(ChargeType)
+    cm_q = db.query(Commodity)
+    rc_q = db.query(RateCategory)
+    cu_q = db.query(Currency)
+    if not include_inactive:
+        eq_q = eq_q.filter(EquipmentType.is_active.is_(True))
+        ct_q = ct_q.filter(ChargeType.is_active.is_(True))
+        cm_q = cm_q.filter(Commodity.is_active.is_(True))
+        rc_q = rc_q.filter(RateCategory.is_active.is_(True))
+        cu_q = cu_q.filter(Currency.is_active.is_(True))
     return {
         "equipment_types": [
-            {"id": e.id, "code": e.code, "display_name": e.display_name, "teu_factor": str(e.teu_factor), "is_active": e.is_active}
-            for e in db.query(EquipmentType).order_by(EquipmentType.sort_order).all()
+            {"id": e.id, "code": e.code, "display_name": e.display_name, "teu_factor": str(e.teu_factor), "sort_order": e.sort_order, "is_active": e.is_active}
+            for e in eq_q.order_by(EquipmentType.sort_order, EquipmentType.display_name).all()
         ],
         "charge_types": [
-            {"id": c.id, "code": c.code, "name": c.name, "description": c.description, "is_basic": c.is_basic, "is_lumpsum": c.is_lumpsum, "default_basis": c.default_basis, "is_active": c.is_active}
-            for c in db.query(ChargeType).order_by(ChargeType.sort_order).all()
+            {"id": c.id, "code": c.code, "name": c.name, "description": c.description, "is_basic": c.is_basic, "is_lumpsum": c.is_lumpsum, "default_basis": c.default_basis, "sort_order": c.sort_order, "is_active": c.is_active}
+            for c in ct_q.order_by(ChargeType.sort_order, ChargeType.name).all()
         ],
         "commodities": [
             {"id": cm.id, "code": cm.code, "name": cm.name, "is_restricted": cm.is_restricted, "is_active": cm.is_active}
-            for cm in db.query(Commodity).order_by(Commodity.is_restricted.asc(), Commodity.name.asc()).all()
+            for cm in cm_q.order_by(Commodity.is_restricted.asc(), Commodity.name.asc()).all()
         ],
         "rate_categories": [
             {"id": rc.id, "code": rc.code, "name": rc.name, "is_active": rc.is_active}
-            for rc in db.query(RateCategory).order_by(RateCategory.name.asc()).all()
+            for rc in rc_q.order_by(RateCategory.name.asc()).all()
         ],
         "currencies": [
             {"code": cu.code, "name": cu.name, "symbol": cu.symbol, "minor_unit": cu.minor_unit, "is_active": cu.is_active}
-            for cu in db.query(Currency).order_by(Currency.code.asc()).all()
+            for cu in cu_q.order_by(Currency.code.asc()).all()
         ],
     }
 
@@ -457,31 +517,96 @@ def get_all_reference_masters(
 @router.post("/equipment-types", status_code=201)
 def create_equipment(payload: SimpleMasterCreate, db: Session = Depends(get_db), user: User = Depends(require_permission("master:write"))):
     code = payload.code.strip().upper()
-    if db.query(EquipmentType).filter(EquipmentType.code == code).first():
-        raise HTTPException(status_code=409, detail="Equipment code exists")
-    e = EquipmentType(code=code, display_name=payload.name.strip(), teu_factor=payload.teu_factor or 1.0, sort_order=99, is_active=True)
+    name = payload.name.strip()
+    if not code or not name:
+        raise HTTPException(status_code=400, detail="Code and display name are required")
+    if db.query(EquipmentType).filter(or_(EquipmentType.code == code, EquipmentType.display_name == name)).first():
+        raise HTTPException(status_code=409, detail="Equipment code or display name already exists")
+    teu = payload.teu_factor if payload.teu_factor is not None else 1.0
+    if teu <= 0:
+        raise HTTPException(status_code=400, detail="TEU factor must be positive")
+    e = EquipmentType(code=code, display_name=name, teu_factor=teu, sort_order=99, is_active=True)
     db.add(e)
-    log_event(db, action="EQUIPMENT_CREATE", entity_type="equipment_types", entity_id=code, actor_user_id=user.id)
+    log_event(db, action="EQUIPMENT_CREATE", entity_type="equipment_types", entity_id=code, actor_user_id=user.id, after_state={"code": code, "display_name": name, "teu_factor": teu})
     db.commit()
-    return {"id": e.id, "code": e.code, "display_name": e.display_name}
+    return {"id": e.id, "code": e.code, "display_name": e.display_name, "teu_factor": str(e.teu_factor), "is_active": e.is_active}
+
+
+@router.patch("/equipment-types/{eq_id}")
+def update_equipment(eq_id: str, payload: EquipmentUpdate, db: Session = Depends(get_db), user: User = Depends(require_permission("master:write"))):
+    e = db.query(EquipmentType).filter(EquipmentType.id == eq_id).first()
+    if not e:
+        raise HTTPException(status_code=404, detail="Equipment type not found")
+    before = {"display_name": e.display_name, "teu_factor": str(e.teu_factor), "sort_order": e.sort_order, "is_active": e.is_active}
+    if payload.display_name is not None:
+        dn = payload.display_name.strip()
+        if not dn:
+            raise HTTPException(status_code=400, detail="Display name cannot be empty")
+        if db.query(EquipmentType).filter(EquipmentType.display_name == dn, EquipmentType.id != eq_id).first():
+            raise HTTPException(status_code=409, detail="Another equipment type already uses that name")
+        e.display_name = dn
+    if payload.teu_factor is not None:
+        if payload.teu_factor <= 0:
+            raise HTTPException(status_code=400, detail="TEU factor must be positive")
+        e.teu_factor = payload.teu_factor
+    if payload.sort_order is not None:
+        e.sort_order = payload.sort_order
+    if payload.is_active is not None:
+        e.is_active = payload.is_active
+    log_event(db, action="EQUIPMENT_UPDATE", entity_type="equipment_types", entity_id=e.id, actor_user_id=user.id, before_state=before, after_state={"display_name": e.display_name, "teu_factor": str(e.teu_factor), "sort_order": e.sort_order, "is_active": e.is_active})
+    db.commit()
+    return {"id": e.id, "code": e.code, "display_name": e.display_name, "is_active": e.is_active}
 
 
 @router.post("/charge-types", status_code=201)
 def create_charge_type(payload: SimpleMasterCreate, db: Session = Depends(get_db), user: User = Depends(require_permission("master:write"))):
     code = payload.code.strip().upper()
+    name = payload.name.strip()
+    if not code or not name:
+        raise HTTPException(status_code=400, detail="Code and name are required")
+    basis = (payload.default_basis or "UNKNOWN").upper()
+    if basis not in VALID_CHARGE_BASES:
+        raise HTTPException(status_code=400, detail="Invalid charge basis")
     if db.query(ChargeType).filter(ChargeType.code == code).first():
         raise HTTPException(status_code=409, detail="Charge type code exists")
-    ct = ChargeType(code=code, name=payload.name.strip(), default_basis=payload.default_basis or "UNKNOWN", sort_order=99, is_active=True)
+    ct = ChargeType(code=code, name=name, default_basis=basis, sort_order=99, is_active=True)
     db.add(ct)
-    log_event(db, action="CHARGE_TYPE_CREATE", entity_type="charge_types", entity_id=code, actor_user_id=user.id)
+    log_event(db, action="CHARGE_TYPE_CREATE", entity_type="charge_types", entity_id=code, actor_user_id=user.id, after_state={"code": code, "name": name, "default_basis": basis})
     db.commit()
-    return {"id": ct.id, "code": ct.code, "name": ct.name, "default_basis": ct.default_basis}
+    return {"id": ct.id, "code": ct.code, "name": ct.name, "default_basis": ct.default_basis, "is_active": ct.is_active}
+
+
+@router.patch("/charge-types/{charge_type_id}")
+def update_charge_type(charge_type_id: str, payload: ChargeTypeUpdate, db: Session = Depends(get_db), user: User = Depends(require_permission("master:write"))):
+    ct = db.query(ChargeType).filter(ChargeType.id == charge_type_id).first()
+    if not ct:
+        raise HTTPException(status_code=404, detail="Charge type not found")
+    before = {"name": ct.name, "description": ct.description, "default_basis": ct.default_basis, "sort_order": ct.sort_order, "is_active": ct.is_active}
+    if payload.name is not None:
+        nm = payload.name.strip()
+        if not nm:
+            raise HTTPException(status_code=400, detail="Charge name cannot be empty")
+        ct.name = nm
+    if payload.description is not None:
+        ct.description = payload.description.strip() or None
+    if payload.default_basis is not None:
+        b = payload.default_basis.upper()
+        if b not in VALID_CHARGE_BASES:
+            raise HTTPException(status_code=400, detail="Invalid charge basis")
+        ct.default_basis = b
+    if payload.sort_order is not None:
+        ct.sort_order = payload.sort_order
+    if payload.is_active is not None:
+        ct.is_active = payload.is_active
+    log_event(db, action="CHARGE_TYPE_UPDATE", entity_type="charge_types", entity_id=ct.id, actor_user_id=user.id, before_state=before, after_state={"name": ct.name, "default_basis": ct.default_basis, "is_active": ct.is_active})
+    db.commit()
+    return {"id": ct.id, "code": ct.code, "name": ct.name, "default_basis": ct.default_basis, "is_active": ct.is_active}
 
 
 @router.patch("/charge-types/{charge_type_id}/basis")
 def update_charge_basis(charge_type_id: str, basis: str = Query(...), db: Session = Depends(get_db), user: User = Depends(require_permission("master:write"))):
     b = basis.upper()
-    if b not in ("PER_CONTAINER", "PER_TEU", "PER_BL", "PER_SHIPMENT", "PER_MT", "FLAT", "UNKNOWN"):
+    if b not in VALID_CHARGE_BASES:
         raise HTTPException(status_code=400, detail="Invalid basis")
     ct = db.query(ChargeType).filter(ChargeType.id == charge_type_id).first()
     if not ct:
@@ -496,10 +621,118 @@ def update_charge_basis(charge_type_id: str, basis: str = Query(...), db: Sessio
 @router.post("/commodities", status_code=201)
 def create_commodity(payload: SimpleMasterCreate, db: Session = Depends(get_db), user: User = Depends(require_permission("master:write"))):
     code = payload.code.strip().upper()
-    if db.query(Commodity).filter(Commodity.code == code).first():
-        raise HTTPException(status_code=409, detail="Commodity code exists")
-    cm = Commodity(code=code, name=payload.name.strip(), is_restricted=bool(payload.is_restricted), is_active=True)
+    name = payload.name.strip()
+    if not code or not name:
+        raise HTTPException(status_code=400, detail="Code and name are required")
+    if db.query(Commodity).filter(or_(Commodity.code == code, Commodity.name == name)).first():
+        raise HTTPException(status_code=409, detail="Commodity code or name already exists")
+    cm = Commodity(code=code, name=name, is_restricted=bool(payload.is_restricted), is_active=True)
     db.add(cm)
-    log_event(db, action="COMMODITY_CREATE", entity_type="commodities", entity_id=code, actor_user_id=user.id)
+    log_event(db, action="COMMODITY_CREATE", entity_type="commodities", entity_id=code, actor_user_id=user.id, after_state={"code": code, "name": name, "is_restricted": bool(payload.is_restricted)})
     db.commit()
-    return {"id": cm.id, "code": cm.code, "name": cm.name, "is_restricted": cm.is_restricted}
+    return {"id": cm.id, "code": cm.code, "name": cm.name, "is_restricted": cm.is_restricted, "is_active": cm.is_active}
+
+
+@router.patch("/commodities/{commodity_id}")
+def update_commodity(commodity_id: str, payload: CommodityUpdate, db: Session = Depends(get_db), user: User = Depends(require_permission("master:write"))):
+    cm = db.query(Commodity).filter(Commodity.id == commodity_id).first()
+    if not cm:
+        raise HTTPException(status_code=404, detail="Commodity not found")
+    before = {"name": cm.name, "is_restricted": cm.is_restricted, "is_active": cm.is_active}
+    if payload.name is not None:
+        nm = payload.name.strip()
+        if not nm:
+            raise HTTPException(status_code=400, detail="Commodity name cannot be empty")
+        if db.query(Commodity).filter(Commodity.name == nm, Commodity.id != commodity_id).first():
+            raise HTTPException(status_code=409, detail="Another commodity already uses that name")
+        cm.name = nm
+    if payload.is_restricted is not None:
+        cm.is_restricted = payload.is_restricted
+    if payload.is_active is not None:
+        cm.is_active = payload.is_active
+    log_event(db, action="COMMODITY_UPDATE", entity_type="commodities", entity_id=cm.id, actor_user_id=user.id, before_state=before, after_state={"name": cm.name, "is_restricted": cm.is_restricted, "is_active": cm.is_active})
+    db.commit()
+    return {"id": cm.id, "code": cm.code, "name": cm.name, "is_restricted": cm.is_restricted, "is_active": cm.is_active}
+
+
+@router.post("/rate-categories", status_code=201)
+def create_rate_category(payload: RateCategoryCreate, db: Session = Depends(get_db), user: User = Depends(require_permission("master:write"))):
+    code = payload.code.strip().upper()
+    name = payload.name.strip()
+    if not code or not name:
+        raise HTTPException(status_code=400, detail="Code and name are required")
+    if db.query(RateCategory).filter(or_(RateCategory.code == code, RateCategory.name == name)).first():
+        raise HTTPException(status_code=409, detail="Rate category code or name already exists")
+    rc = RateCategory(code=code, name=name, is_active=True)
+    db.add(rc)
+    log_event(db, action="RATE_CATEGORY_CREATE", entity_type="rate_categories", entity_id=code, actor_user_id=user.id, after_state={"code": code, "name": name})
+    db.commit()
+    return {"id": rc.id, "code": rc.code, "name": rc.name, "is_active": rc.is_active}
+
+
+@router.patch("/rate-categories/{category_id}")
+def update_rate_category(category_id: str, payload: RateCategoryUpdate, db: Session = Depends(get_db), user: User = Depends(require_permission("master:write"))):
+    rc = db.query(RateCategory).filter(RateCategory.id == category_id).first()
+    if not rc:
+        raise HTTPException(status_code=404, detail="Rate category not found")
+    before = {"name": rc.name, "is_active": rc.is_active}
+    if payload.name is not None:
+        nm = payload.name.strip()
+        if not nm:
+            raise HTTPException(status_code=400, detail="Rate category name cannot be empty")
+        if db.query(RateCategory).filter(RateCategory.name == nm, RateCategory.id != category_id).first():
+            raise HTTPException(status_code=409, detail="Another rate category already uses that name")
+        rc.name = nm
+    if payload.is_active is not None:
+        rc.is_active = payload.is_active
+    log_event(db, action="RATE_CATEGORY_UPDATE", entity_type="rate_categories", entity_id=rc.id, actor_user_id=user.id, before_state=before, after_state={"name": rc.name, "is_active": rc.is_active})
+    db.commit()
+    return {"id": rc.id, "code": rc.code, "name": rc.name, "is_active": rc.is_active}
+
+
+@router.post("/currencies", status_code=201)
+def create_currency(payload: CurrencyCreate, db: Session = Depends(get_db), user: User = Depends(require_permission("master:write"))):
+    code = payload.code.strip().upper()
+    name = payload.name.strip()
+    symbol = payload.symbol.strip()
+    if len(code) != 3 or not code.isalpha():
+        raise HTTPException(status_code=400, detail="Currency code must be 3 letters (ISO 4217)")
+    if not name or not symbol:
+        raise HTTPException(status_code=400, detail="Currency name and symbol are required")
+    if payload.minor_unit < 0 or payload.minor_unit > 4:
+        raise HTTPException(status_code=400, detail="Minor unit must be between 0 and 4")
+    if db.query(Currency).filter(Currency.code == code).first():
+        raise HTTPException(status_code=409, detail="Currency code already exists")
+    cu = Currency(code=code, name=name, symbol=symbol, minor_unit=payload.minor_unit, is_active=True)
+    db.add(cu)
+    log_event(db, action="CURRENCY_CREATE", entity_type="currencies", entity_id=code, actor_user_id=user.id, after_state={"code": code, "name": name, "symbol": symbol})
+    db.commit()
+    return {"code": cu.code, "name": cu.name, "symbol": cu.symbol, "minor_unit": cu.minor_unit, "is_active": cu.is_active}
+
+
+@router.patch("/currencies/{code}")
+def update_currency(code: str, payload: CurrencyUpdate, db: Session = Depends(get_db), user: User = Depends(require_permission("master:write"))):
+    c_code = code.strip().upper()
+    cu = db.query(Currency).filter(Currency.code == c_code).first()
+    if not cu:
+        raise HTTPException(status_code=404, detail="Currency not found")
+    before = {"name": cu.name, "symbol": cu.symbol, "minor_unit": cu.minor_unit, "is_active": cu.is_active}
+    if payload.name is not None:
+        nm = payload.name.strip()
+        if not nm:
+            raise HTTPException(status_code=400, detail="Currency name cannot be empty")
+        cu.name = nm
+    if payload.symbol is not None:
+        sym = payload.symbol.strip()
+        if not sym:
+            raise HTTPException(status_code=400, detail="Currency symbol cannot be empty")
+        cu.symbol = sym
+    if payload.minor_unit is not None:
+        if payload.minor_unit < 0 or payload.minor_unit > 4:
+            raise HTTPException(status_code=400, detail="Minor unit must be between 0 and 4")
+        cu.minor_unit = payload.minor_unit
+    if payload.is_active is not None:
+        cu.is_active = payload.is_active
+    log_event(db, action="CURRENCY_UPDATE", entity_type="currencies", entity_id=cu.code, actor_user_id=user.id, before_state=before, after_state={"name": cu.name, "symbol": cu.symbol, "minor_unit": cu.minor_unit, "is_active": cu.is_active})
+    db.commit()
+    return {"code": cu.code, "name": cu.name, "symbol": cu.symbol, "is_active": cu.is_active}

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { apiRequest } from '../lib/api'
 import { useAuth } from '../lib/auth'
+import { ReferenceMastersTab } from '../components/ReferenceMastersTab'
 
 export function MastersPage() {
   const { hasPerm } = useAuth()
@@ -23,7 +24,7 @@ export function MastersPage() {
       apiRequest('/api/v1/masters/carriers?include_inactive=true'),
       apiRequest('/api/v1/masters/ports?include_inactive=true'),
       apiRequest('/api/v1/masters/load-port-agents?include_inactive=true'),
-      apiRequest('/api/v1/masters/reference'),
+      apiRequest('/api/v1/masters/reference?include_inactive=true'),
     ])
     setCarriers(c)
     setPorts(p)
@@ -271,45 +272,13 @@ export function MastersPage() {
       )}
 
       {tab === 'reference' && refData && (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <div className="card p-4">
-            <h2 className="mb-2 text-sm font-semibold text-brand-navy">Equipment Types ({refData.equipment_types.length})</h2>
-            <ul className="divide-y divide-slate-100 text-xs">
-              {refData.equipment_types.map((e: any) => (
-                <li key={e.id} className="flex justify-between py-1.5"><span className="font-medium">{e.display_name}</span><span className="text-slate-500">{e.code} ({e.teu_factor} TEU)</span></li>
-              ))}
-            </ul>
-          </div>
-          <div className="card p-4">
-            <h2 className="mb-2 text-sm font-semibold text-brand-navy">Charge Types ({refData.charge_types.length})</h2>
-            <ul className="divide-y divide-slate-100 text-xs">
-              {refData.charge_types.map((c: any) => (
-                <li key={c.id} className="flex justify-between py-1.5">
-                  <span className="font-medium">{c.name} ({c.code})</span>
-                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px]">Basis: {c.default_basis}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="card p-4">
-            <h2 className="mb-2 text-sm font-semibold text-brand-navy">Commodities</h2>
-            <ul className="divide-y divide-slate-100 text-xs">
-              {refData.commodities.map((c: any) => (
-                <li key={c.id} className="flex justify-between py-1.5">
-                  <span className="font-medium">{c.name}</span>
-                  <span className={`rounded px-1.5 py-0.5 text-[10px] ${c.is_restricted ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}`}>{c.is_restricted ? 'Restricted' : 'Unrestricted'}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div className="card p-4">
-            <h2 className="mb-2 text-sm font-semibold text-brand-navy">Rate Categories & Currencies</h2>
-            <div className="space-y-3 text-xs">
-              <div>{refData.rate_categories.map((rc: any) => <span key={rc.id} className="mr-1.5 inline-block rounded bg-slate-100 px-2 py-1">{rc.name}</span>)}</div>
-              <div>{refData.currencies.map((cu: any) => <span key={cu.code} className="mr-1.5 inline-block rounded bg-brand-navy/10 px-2 py-1 font-semibold text-brand-navy">{cu.code} ({cu.name})</span>)}</div>
-            </div>
-          </div>
-        </div>
+        <ReferenceMastersTab
+          refData={refData}
+          canWrite={canWrite}
+          onReload={loadAll}
+          onMessage={setMsg}
+          onError={setError}
+        />
       )}
     </div>
   )
