@@ -6,15 +6,20 @@
   html,
   body {
     overflow-x: clip;
-    background-color: #f4f6fa;
-    color: #0f172a;
-    font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    font-family: "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     font-size: 16px;
   }
 
-  /* Keep focus visible across every interactive element */
+  /* High-contrast accessible focus rings: navy on light (14.13:1), orange on dark navy (4.81:1) */
   :focus-visible {
-    outline: 2px solid #ff6600;
+    outline: 2px solid var(--focus-on-light);
+    outline-offset: 2px;
+  }
+
+  [data-theme-surface="navy"] :focus-visible {
+    outline: 2px solid var(--focus-on-dark);
     outline-offset: 2px;
   }
 
@@ -33,16 +38,16 @@
   font-variant-numeric: slashed-zero tabular-nums;
 }
 
-/* Eased multi-stop gradients (cubic ease-in-out) without hard edge seams */
+/* Eased multi-stop gradients (cubic ease-in-out) with no hard seam */
 .bg-login-ambient {
-  background-color: #f4f6fa;
+  background-color: var(--bg-page);
   background-image: radial-gradient(
     ellipse 90% 60% at 50% 0%,
     rgba(19, 41, 88, 0.10) 0%,
-    rgba(19, 41, 88, 0.075) 18%,
-    rgba(19, 41, 88, 0.045) 38%,
-    rgba(19, 41, 88, 0.02) 58%,
-    rgba(19, 41, 88, 0.006) 78%,
+    rgba(19, 41, 88, 0.072) 20%,
+    rgba(19, 41, 88, 0.042) 40%,
+    rgba(19, 41, 88, 0.018) 60%,
+    rgba(19, 41, 88, 0.005) 80%,
     rgba(19, 41, 88, 0) 100%
   );
 }
@@ -60,24 +65,51 @@
   );
 }
 
+/* Accessible horizontal scroll affordance on wide tables */
+.table-scroll {
+  overflow-x: auto;
+  background-image:
+    linear-gradient(to right, #ffffff 30%, rgba(255, 255, 255, 0)),
+    linear-gradient(to left, #ffffff 30%, rgba(255, 255, 255, 0)),
+    radial-gradient(farthest-side at 0 50%, rgba(13, 29, 62, 0.14), rgba(13, 29, 62, 0)),
+    radial-gradient(farthest-side at 100% 50%, rgba(13, 29, 62, 0.14), rgba(13, 29, 62, 0));
+  background-position: 0 0, 100% 0, 0 0, 100% 0;
+  background-repeat: no-repeat;
+  background-size: 28px 100%, 28px 100%, 10px 100%, 10px 100%;
+  background-attachment: local, local, scroll, scroll;
+}
+
 .btn-primary {
-  @apply inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-brand-navy px-3.5 py-2 text-sm font-medium text-white shadow-navy transition-colors duration-150 hover:bg-brand-navyDark disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex h-[38px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-brand-navy px-3.5 text-sm font-medium text-white shadow-navy transition-colors duration-150 hover:bg-brand-navyDark active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 .btn-secondary {
-  @apply inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors duration-150 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex h-[38px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-slate-300 bg-white px-3.5 text-sm font-medium text-slate-700 transition-colors duration-150 hover:bg-surface active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
 }
 
+/* High-contrast brand accent: #0D1D3E ink on #FF6600 = 5.67:1 WCAG AA */
 .btn-accent {
-  @apply inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-brand-orange px-3.5 py-2 text-sm font-semibold text-white shadow-accent transition-colors duration-150 hover:bg-brand-orangeDark disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex h-[38px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-brand-orange px-3.5 text-sm font-semibold text-brand-navyDark shadow-accent transition-colors duration-150 hover:bg-[#f05f00] active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 .btn-danger {
-  @apply inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-status-errSolid px-3.5 py-2 text-sm font-semibold text-white shadow-elevated transition-colors duration-150 hover:bg-status-errText disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex h-[38px] shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-status-errSolid px-3.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-status-errText active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+.btn-sm {
+  @apply h-8 px-2.5 text-xs;
 }
 
 .input-field {
-  @apply w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-500 transition-colors duration-150 focus:border-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-navy/25;
+  @apply h-[38px] w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 text-sm text-slate-900 placeholder-slate-500 transition-colors duration-150 focus:border-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-navy/20 disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-slate-600;
+}
+
+textarea.input-field {
+  @apply h-auto py-2;
+}
+
+input[type="file"].input-field {
+  @apply py-1.5 leading-tight;
 }
 
 .card {
@@ -85,23 +117,23 @@
 }
 
 .badge-ok {
-  @apply inline-flex shrink-0 items-center whitespace-nowrap rounded bg-status-okBg px-2 py-0.5 text-xs font-semibold text-status-okText;
+  @apply inline-flex shrink-0 items-center whitespace-nowrap rounded border border-status-okBorder/60 bg-status-okBg px-2 py-0.5 text-xs font-semibold text-status-okText;
 }
 
 .badge-warn {
-  @apply inline-flex shrink-0 items-center whitespace-nowrap rounded bg-status-warnBg px-2 py-0.5 text-xs font-semibold text-status-warnText;
+  @apply inline-flex shrink-0 items-center whitespace-nowrap rounded border border-status-warnBorder/70 bg-status-warnBg px-2 py-0.5 text-xs font-semibold text-status-warnText;
 }
 
 .badge-err {
-  @apply inline-flex shrink-0 items-center whitespace-nowrap rounded bg-status-errBg px-2 py-0.5 text-xs font-semibold text-status-errText;
+  @apply inline-flex shrink-0 items-center whitespace-nowrap rounded border border-status-errBorder/60 bg-status-errBg px-2 py-0.5 text-xs font-semibold text-status-errText;
 }
 
 .badge-info {
-  @apply inline-flex shrink-0 items-center whitespace-nowrap rounded bg-status-infoBg px-2 py-0.5 text-xs font-semibold text-status-infoText;
+  @apply inline-flex shrink-0 items-center whitespace-nowrap rounded border border-status-infoBorder/70 bg-status-infoBg px-2 py-0.5 text-xs font-semibold text-status-infoText;
 }
 
 .badge-muted {
-  @apply inline-flex shrink-0 items-center whitespace-nowrap rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700;
+  @apply inline-flex shrink-0 items-center whitespace-nowrap rounded border border-surface-line bg-surface-muted px-2 py-0.5 text-xs font-semibold text-slate-700;
 }
 
 .alert-ok {
@@ -116,7 +148,27 @@
   @apply rounded-md border border-status-errBorder bg-status-errBg px-4 py-2.5 text-xs font-medium text-status-errText;
 }
 
-/* Smooth GPU-only fade animations for overlays and modals */
+.alert-info {
+  @apply rounded-md border border-status-infoBorder bg-status-infoBg px-4 py-2.5 text-xs font-medium text-status-infoText;
+}
+
+.link-action {
+  @apply shrink-0 whitespace-nowrap font-semibold text-brand-navy transition-colors hover:text-brand-navyDark hover:underline;
+}
+
+.link-accent {
+  @apply shrink-0 whitespace-nowrap font-semibold text-brand-orangeLink transition-colors hover:text-brand-orangeDark hover:underline;
+}
+
+.link-danger {
+  @apply shrink-0 whitespace-nowrap font-semibold text-status-errText transition-colors hover:underline;
+}
+
+.link-success {
+  @apply shrink-0 whitespace-nowrap font-semibold text-status-okText transition-colors hover:underline;
+}
+
+/* Smooth GPU-only fades */
 @keyframes groupFadeIn {
   from {
     opacity: 0;
@@ -126,14 +178,29 @@
   }
 }
 
+@keyframes skeletonPulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
 .fade-group {
   isolation: isolate;
   will-change: opacity;
-  animation: groupFadeIn 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: groupFadeIn 150ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.skeleton {
+  animation: skeletonPulse 1.4s ease-in-out infinite;
+  @apply rounded bg-surface-muted;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .fade-group,
+  .skeleton,
   .animate-spin {
     animation: none !important;
   }

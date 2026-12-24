@@ -1,0 +1,145 @@
+/* ==========================================================================
+   NLG Freight Pricing System - Three-Layer Design Token Architecture
+   Layer 1: Primitives | Layer 2: Semantic | Layer 3: Component
+   ========================================================================== */
+
+:root {
+  /* Layer 1: Primitive RGB channels (for Tailwind v3 opacity modifiers) */
+  --nlg-navy-900-rgb: 13 29 62;
+  --nlg-navy-800-rgb: 19 41 88;
+  --nlg-navy-700-rgb: 30 59 118;
+  --nlg-navy-600-rgb: 39 75 141;
+  --nlg-orange-700-rgb: 161 60 0;
+  --nlg-orange-600-rgb: 179 68 0;
+  --nlg-orange-500-rgb: 184 71 0;
+  --nlg-orange-brand-rgb: 255 102 0;
+  --nlg-amber-brand-rgb: 252 195 2;
+  --nlg-slate-0-rgb: 255 255 255;
+  --nlg-slate-50-rgb: 244 246 250;
+  --nlg-slate-100-rgb: 234 239 247;
+  --nlg-slate-200-rgb: 221 228 240;
+  --nlg-teal-50-rgb: 230 242 240;
+  --nlg-teal-200-rgb: 158 203 195;
+  --nlg-teal-600-rgb: 21 106 94;
+  --nlg-teal-800-rgb: 15 81 72;
+  --nlg-ochre-50-rgb: 254 246 218;
+  --nlg-ochre-200-rgb: 239 201 92;
+  --nlg-ochre-600-rgb: 184 113 0;
+  --nlg-ochre-800-rgb: 118 72 0;
+  --nlg-crimson-50-rgb: 251 236 233;
+  --nlg-crimson-200-rgb: 229 176 168;
+  --nlg-crimson-600-rgb: 174 44 32;
+  --nlg-crimson-800-rgb: 138 35 25;
+  --nlg-info-50-rgb: 234 240 250;
+  --nlg-info-200-rgb: 180 197 225;
+
+  /* Layer 1: Primitive Colors */
+  --nlg-navy-900: #0d1d3e;
+  --nlg-navy-800: #132958;
+  --nlg-navy-700: #1e3b76;
+  --nlg-navy-600: #274b8d;
+
+  --nlg-orange-700: #a13c00;
+  --nlg-orange-600: #b34400;
+  --nlg-orange-500: #b84700;
+  --nlg-orange-brand: #ff6600;
+  --nlg-amber-brand: #fcc302;
+
+  --nlg-slate-0: #ffffff;
+  --nlg-slate-50: #f4f6fa;
+  --nlg-slate-100: #eaeff7;
+  --nlg-slate-200: #dde4f0;
+  --nlg-slate-300: #c5d0e0;
+  --nlg-slate-400: #8796ab;
+  --nlg-slate-500: #5b6b82;
+  --nlg-slate-600: #475569;
+  --nlg-slate-700: #334155;
+  --nlg-slate-800: #1e293b;
+  --nlg-slate-900: #0f172a;
+
+  --nlg-teal-50: #e6f2f0;
+  --nlg-teal-200: #9ecbc3;
+  --nlg-teal-600: #156a5e;
+  --nlg-teal-800: #0f5148;
+
+  --nlg-ochre-50: #fef6da;
+  --nlg-ochre-200: #efc95c;
+  --nlg-ochre-600: #b87100;
+  --nlg-ochre-800: #764800;
+
+  --nlg-crimson-50: #fbece9;
+  --nlg-crimson-200: #e5b0a8;
+  --nlg-crimson-600: #ae2c20;
+  --nlg-crimson-800: #8a2319;
+
+  --nlg-info-50: #eaf0fa;
+  --nlg-info-200: #b4c5e1;
+
+  /* Layer 1: Primitive Scale */
+  --nlg-radius-sm: 0.25rem;
+  --nlg-radius-md: 0.375rem;
+  --nlg-radius-lg: 0.5rem;
+  --nlg-radius-xl: 0.75rem;
+
+  --nlg-shadow-card: 0 1px 2px rgba(19, 41, 88, 0.06), 0 4px 14px rgba(19, 41, 88, 0.04);
+  --nlg-shadow-elevated: 0 10px 28px rgba(13, 29, 62, 0.16), 0 2px 6px rgba(13, 29, 62, 0.08);
+  --nlg-shadow-navy: 0 2px 8px rgba(19, 41, 88, 0.22);
+  --nlg-shadow-accent: 0 2px 8px rgba(184, 71, 0, 0.26);
+
+  --nlg-duration-fast: 120ms;
+  --nlg-duration-base: 160ms;
+  --nlg-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Layer 2: Semantic Tokens */
+  --bg-page: var(--nlg-slate-50);
+  --bg-surface: var(--nlg-slate-0);
+  --bg-surface-muted: var(--nlg-slate-100);
+  --bg-sidebar: var(--nlg-navy-800);
+  --bg-sidebar-active: var(--nlg-navy-900);
+
+  --text-primary: var(--nlg-slate-900);
+  --text-secondary: var(--nlg-slate-700);
+  --text-muted: var(--nlg-slate-600);
+  --text-inverse: var(--nlg-slate-0);
+  --text-link-accent: var(--nlg-orange-600);
+
+  --border-default: var(--nlg-slate-300);
+  --border-subtle: var(--nlg-slate-200);
+
+  --action-primary: var(--nlg-navy-800);
+  --action-primary-hover: var(--nlg-navy-900);
+  --action-accent-bg: var(--nlg-orange-brand);
+  --action-accent-fg: var(--nlg-navy-900);
+  --action-accent-hover: #f05f00;
+
+  --focus-on-light: var(--nlg-navy-800);
+  --focus-on-dark: var(--nlg-orange-brand);
+
+  --status-ok-bg: var(--nlg-teal-50);
+  --status-ok-border: var(--nlg-teal-200);
+  --status-ok-text: var(--nlg-teal-800);
+  --status-ok-solid: var(--nlg-teal-600);
+
+  --status-warn-bg: var(--nlg-ochre-50);
+  --status-warn-border: var(--nlg-ochre-200);
+  --status-warn-text: var(--nlg-ochre-800);
+  --status-warn-solid: var(--nlg-ochre-600);
+
+  --status-err-bg: var(--nlg-crimson-50);
+  --status-err-border: var(--nlg-crimson-200);
+  --status-err-text: var(--nlg-crimson-800);
+  --status-err-solid: var(--nlg-crimson-600);
+
+  --status-info-bg: var(--nlg-info-50);
+  --status-info-border: var(--nlg-info-200);
+  --status-info-text: var(--nlg-navy-800);
+  --status-info-solid: var(--nlg-navy-600);
+
+  /* Layer 3: Component Tokens */
+  --comp-btn-h-sm: 2rem;
+  --comp-btn-h-md: 2.375rem;
+  --comp-input-h: 2.375rem;
+  --comp-sidebar-w: 15rem;
+  --comp-table-px: 0.75rem;
+  --comp-table-py: 0.5rem;
+}
