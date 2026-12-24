@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AlertTriangle, FileSpreadsheet, FileText, Search } from 'lucide-react'
 import { apiRequest, downloadFile } from '../lib/api'
+import { getEffectiveInfo, getTodayIsoLocal } from '../lib/format'
 import { SearchableSelect } from '../components/SearchableSelect'
 
 const CHARGE_ORDER = [
@@ -25,11 +26,7 @@ export function EnquiryComparePage() {
   const [commodityId, setCommodityId] = useState('')
   const [categoryId, setCategoryId] = useState('')
   const [targetCurrency, setTargetCurrency] = useState('')
-  const [enquiryDate, setEnquiryDate] = useState(() => {
-    const d = new Date()
-    const pad = (n: number) => String(n).padStart(2, '0')
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-  })
+  const [enquiryDate, setEnquiryDate] = useState(getTodayIsoLocal)
   const [asOfMode, setAsOfMode] = useState('VALIDITY_WINDOW')
 
   const [loading, setLoading] = useState(false)
@@ -50,7 +47,7 @@ export function EnquiryComparePage() {
   const portOptions = ports.map((p) => ({
     value: p.id,
     label: p.name,
-    sublabel: `${p.country}${p.unlocode ? ` · ${p.unlocode}` : ''}`,
+    sublabel: p.unlocode ? `${p.country} · ${p.unlocode}` : p.country,
   }))
 
   const handleSearch = async () => {
@@ -114,14 +111,14 @@ export function EnquiryComparePage() {
   const chargeCell = (it: any, code: string) => {
     const ch = (it.charges || []).find((c: any) => c.charge_code === code)
     if (!ch || ch.effective_amount === null) {
-      return <span className="text-slate-400">N/Q</span>
+      return <span className="font-medium text-slate-400">N/Q</span>
     }
     const orig = `${ch.currency_code} ${ch.effective_amount}`
     if (targetCurrency && ch.currency_code !== targetCurrency) {
       return (
         <div>
           <div className="tabular-nums text-slate-900">{orig}</div>
-          <div className="tabular-nums text-[11px] font-medium text-blue-700">
+          <div className="font-code text-xs font-medium text-status-infoText">
             {ch.converted_amount ? `${targetCurrency} ${ch.converted_amount}` : 'FX missing'}
           </div>
         </div>
@@ -131,29 +128,29 @@ export function EnquiryComparePage() {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-xl font-bold text-brand-navy">Port-to-Port Enquiry & Carrier Comparison</h1>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs font-medium text-slate-600">
             Retrieve matching shipping lines side by side for current or historical dates. Expired rates are excluded from current searches.
           </p>
         </div>
         {items.length > 0 && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button type="button" disabled={exporting} onClick={() => handleExport('xlsx')} className="btn-secondary">
-              <FileSpreadsheet className="h-4 w-4 text-emerald-700" />
+              <FileSpreadsheet className="h-4 w-4 shrink-0 text-status-okSolid" />
               Export Excel
             </button>
             <button type="button" disabled={exporting} onClick={() => handleExport('pdf')} className="btn-secondary">
-              <FileText className="h-4 w-4 text-red-700" />
+              <FileText className="h-4 w-4 shrink-0 text-status-errSolid" />
               Export PDF
             </button>
           </div>
         )}
       </div>
 
-      <div className="card p-4">
+      <div className="card p-4 sm:p-5">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700">Port of Loading (POL) *</label>
@@ -212,32 +209,34 @@ export function EnquiryComparePage() {
             </select>
           </div>
         </div>
-        <div className="mt-4 flex items-center justify-between">
-          <p className="text-[11px] text-slate-500">
-            Legend: <strong>N/Q</strong> = Not quoted (distinct from 0.00). Original amounts are never overwritten by conversion.
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs font-medium text-slate-600">
+            Legend: <strong className="font-code">N/Q</strong> = Not quoted (distinct from <span className="font-code">0.00</span>). Original amounts are never overwritten.
           </p>
           <button type="button" onClick={handleSearch} disabled={loading} className="btn-primary">
-            <Search className="h-4 w-4" />
+            <Search className="h-4 w-4 shrink-0" />
             {loading ? 'Searching...' : 'Retrieve & Compare'}
           </button>
         </div>
       </div>
 
-      {error && <div className="rounded-md border border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700">{error}</div>}
+      {error && <div className="alert-err">{error}</div>}
 
       {anyStaleFx && (
-        <div className="flex items-center gap-2 rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-xs text-amber-900">
-          <AlertTriangle className="h-4 w-4 text-amber-600" />
+        <div className="alert-warn flex items-center gap-2">
+          <AlertTriangle className="h-4 w-4 shrink-0 text-status-warnSolid" />
           One or more converted totals rely on stale exchange-rate snapshots. Check exact FX date shown per carrier.
         </div>
       )}
 
       {result && items.length === 0 && (
         <div className="card p-8 text-center">
-          <p className="text-sm font-medium text-slate-700">
-            No matching rates found for {result.pol.name} to {result.pod.name} on {result.enquiry_date}.
+          <p className="text-sm font-semibold text-slate-800">
+            No matching rates found for {result.pol.name} to {result.pod.name} on <span className="font-code">{result.enquiry_date}</span>.
           </p>
-          <p className="mt-1 text-xs text-slate-500">Try a different date, remove optional filters, or inspect Rate History.</p>
+          <p className="mt-1 text-xs font-medium text-slate-600">
+            Try a different date, remove optional filters, or inspect Rate History.
+          </p>
         </div>
       )}
 
@@ -245,75 +244,88 @@ export function EnquiryComparePage() {
         <div className="card overflow-x-auto">
           <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-200 bg-brand-navy text-white">
-                <th className="sticky left-0 z-10 min-w-[155px] bg-brand-navy px-3 py-3 font-semibold">Charge / Attribute</th>
-                {items.map((it) => (
-                  <th key={it.version_id} className="min-w-[165px] border-l border-white/10 px-3 py-3 align-top">
-                    <div className="font-bold">{it.carrier.name}</div>
-                    <div className="mt-0.5 text-[10px] font-normal text-slate-200">
-                      {it.equipment_type.display_name} · {it.rate_category.name}
-                    </div>
-                    <div className="mt-1 flex flex-wrap gap-1">
-                      {it.commodity.is_restricted && (
-                        <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[9px] font-bold text-slate-900">
-                          {it.commodity.name}
+              <tr className="bg-brand-navy text-white">
+                <th className="sticky left-0 z-10 min-w-[155px] bg-brand-navy px-3 py-3 font-semibold">
+                  Charge / Attribute
+                </th>
+                {items.map((it) => {
+                  const effInfo = getEffectiveInfo(it.effective_date, it.expiry_date, result?.enquiry_date || enquiryDate)
+                  const badgeCls =
+                    it.validity_flag === 'EXPIRED'
+                      ? 'bg-status-errSolid text-white'
+                      : it.validity_flag === 'UPCOMING'
+                      ? 'bg-status-infoBg text-brand-navy'
+                      : effInfo.tone === 'warn'
+                      ? 'bg-brand-amber text-brand-navyDark'
+                      : 'bg-status-okSolid text-white'
+                  return (
+                    <th key={it.version_id} className="min-w-[175px] px-3 py-3 align-top">
+                      <div className="text-sm font-bold">{it.carrier.name}</div>
+                      <div className="mt-0.5 text-xs font-medium text-slate-200">
+                        {it.equipment_type.display_name} · {it.rate_category.name}
+                      </div>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {it.commodity.is_restricted && (
+                          <span className="inline-flex items-center whitespace-nowrap rounded bg-brand-amber px-1.5 py-0.5 text-xs font-semibold text-brand-navyDark">
+                            {it.commodity.name}
+                          </span>
+                        )}
+                        <span className={`inline-flex items-center whitespace-nowrap rounded px-1.5 py-0.5 text-xs font-semibold ${badgeCls}`}>
+                          {effInfo.label}
                         </span>
-                      )}
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-[9px] font-bold ${
-                          it.validity_flag === 'EXPIRED'
-                            ? 'bg-red-500 text-white'
-                            : it.validity_flag === 'UPCOMING'
-                            ? 'bg-blue-400 text-slate-900'
-                            : 'bg-emerald-500 text-white'
-                        }`}
-                      >
-                        {it.validity_flag}
-                      </span>
-                    </div>
-                  </th>
-                ))}
+                      </div>
+                    </th>
+                  )
+                })}
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200">
+            <tbody className="divide-y divide-surface-muted">
               {CHARGE_ORDER.map((ch) => (
-                <tr key={ch.code} className="hover:bg-slate-50">
-                  <td className="sticky left-0 z-10 bg-white px-3 py-2 font-medium text-slate-700">{ch.label}</td>
+                <tr key={ch.code} className="transition-colors hover:bg-surface">
+                  <td className="sticky left-0 z-10 border-r border-surface-line bg-white px-3 py-2 font-medium text-slate-700">
+                    {ch.label}
+                  </td>
                   {items.map((it) => (
-                    <td key={it.version_id} className="border-l border-slate-100 px-3 py-2 text-right">
+                    <td key={it.version_id} className="px-3 py-2 text-right font-medium">
                       {chargeCell(it, ch.code)}
                     </td>
                   ))}
                 </tr>
               ))}
-              <tr className="bg-slate-100 font-semibold">
-                <td className="sticky left-0 z-10 bg-slate-100 px-3 py-2.5 text-brand-navy">Total (Sum)</td>
+              <tr className="bg-surface-muted font-semibold">
+                <td className="sticky left-0 z-10 border-r border-surface-line bg-surface-muted px-3 py-2.5 text-brand-navy">
+                  Total (Sum)
+                </td>
                 {items.map((it) => (
-                  <td key={it.version_id} className="border-l border-slate-200 px-3 py-2.5 text-right">
+                  <td key={it.version_id} className="px-3 py-2.5 text-right">
                     <div className="tabular-nums text-brand-navy">
                       {it.original_total_sum !== null ? `${it.primary_currency_code} ${it.original_total_sum}` : 'N/A'}
                     </div>
                     {targetCurrency && it.primary_currency_code !== targetCurrency && (
-                      <div className="tabular-nums text-[11px] text-blue-700">
+                      <div className="font-code text-xs font-medium text-status-infoText">
                         {it.converted_total_sum !== null ? `${targetCurrency} ${it.converted_total_sum}` : 'FX missing'}
                       </div>
                     )}
-                    <div className="mt-0.5 text-[9px] font-medium text-slate-500">{it.total_status}</div>
+                    <div className="mt-0.5 text-xs font-medium text-slate-600">{it.total_status}</div>
                   </td>
                 ))}
               </tr>
               <tr>
-                <td className="sticky left-0 z-10 bg-white px-3 py-2 font-medium text-slate-700">Validity Period</td>
+                <td className="sticky left-0 z-10 border-r border-surface-line bg-white px-3 py-2 font-medium text-slate-700">
+                  Validity Period
+                </td>
                 {items.map((it) => (
-                  <td key={it.version_id} className="border-l border-slate-100 px-3 py-2 tabular-nums text-slate-700">
+                  <td key={it.version_id} className="font-code px-3 py-2 text-slate-700">
                     {it.effective_date} to {it.expiry_date}
                   </td>
                 ))}
               </tr>
               <tr>
-                <td className="sticky left-0 z-10 bg-white px-3 py-2 font-medium text-slate-700">Free Time</td>
+                <td className="sticky left-0 z-10 border-r border-surface-line bg-white px-3 py-2 font-medium text-slate-700">
+                  Free Time
+                </td>
                 {items.map((it) => (
-                  <td key={it.version_id} className="border-l border-slate-100 px-3 py-2 text-slate-700">
+                  <td key={it.version_id} className="px-3 py-2 text-slate-700">
                     {[
                       it.free_time_combined_days != null ? `${it.free_time_combined_days}d comb` : null,
                       it.free_time_demurrage_days != null ? `${it.free_time_demurrage_days}d DEM` : null,
@@ -325,35 +337,45 @@ export function EnquiryComparePage() {
                 ))}
               </tr>
               <tr>
-                <td className="sticky left-0 z-10 bg-white px-3 py-2 font-medium text-slate-700">Container Weight</td>
+                <td className="sticky left-0 z-10 border-r border-surface-line bg-white px-3 py-2 font-medium text-slate-700">
+                  Container Weight
+                </td>
                 {items.map((it) => (
-                  <td key={it.version_id} className="border-l border-slate-100 px-3 py-2 tabular-nums text-slate-700">
+                  <td key={it.version_id} className="px-3 py-2 tabular-nums text-slate-700">
                     {it.container_weight_value ? `${it.container_weight_value} ${it.container_weight_unit || ''}` : '-'}
                   </td>
                 ))}
               </tr>
               <tr>
-                <td className="sticky left-0 z-10 bg-white px-3 py-2 font-medium text-slate-700">Load Port Agent</td>
+                <td className="sticky left-0 z-10 border-r border-surface-line bg-white px-3 py-2 font-medium text-slate-700">
+                  Load Port Agent
+                </td>
                 {items.map((it) => (
-                  <td key={it.version_id} className="border-l border-slate-100 px-3 py-2 text-slate-700">
+                  <td key={it.version_id} className="break-words px-3 py-2 text-slate-700">
                     {it.load_port_agent_name || '-'}
                   </td>
                 ))}
               </tr>
               <tr>
-                <td className="sticky left-0 z-10 bg-white px-3 py-2 font-medium text-slate-700">Remarks</td>
+                <td className="sticky left-0 z-10 border-r border-surface-line bg-white px-3 py-2 font-medium text-slate-700">
+                  Remarks
+                </td>
                 {items.map((it) => (
-                  <td key={it.version_id} className="border-l border-slate-100 px-3 py-2 text-slate-600">
+                  <td key={it.version_id} className="max-w-[240px] break-words px-3 py-2 text-slate-600">
                     {it.remarks || '-'}
                   </td>
                 ))}
               </tr>
               <tr>
-                <td className="sticky left-0 z-10 bg-white px-3 py-2 font-medium text-slate-700">Entry / Rev</td>
+                <td className="sticky left-0 z-10 border-r border-surface-line bg-white px-3 py-2 font-medium text-slate-700">
+                  Entry / Rev
+                </td>
                 {items.map((it) => (
-                  <td key={it.version_id} className="border-l border-slate-100 px-3 py-2 tabular-nums text-slate-500">
+                  <td key={it.version_id} className="font-code px-3 py-2 text-slate-600">
                     {it.entry_date} (v{it.version_no})
-                    {it.submitted_by && <div className="text-[10px]">{it.submitted_by.full_name}</div>}
+                    {it.submitted_by && (
+                      <div className="font-sans text-xs font-medium text-slate-500">{it.submitted_by.full_name}</div>
+                    )}
                   </td>
                 ))}
               </tr>

@@ -25,32 +25,36 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#F4F6FA] px-4">
-      <div className="w-full max-w-md overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
-        <div className="bg-brand-orange">
+    <div className="bg-login-ambient flex min-h-[100svh] items-center justify-center px-4 py-8">
+      <div className="w-full max-w-md overflow-hidden rounded-xl border border-surface-line bg-white shadow-elevated">
+        <div className="bg-brand-orange-eased px-4 py-2">
           <img
             src="/brand/naver-line-banner-orange.jpg"
             alt="Naver Line - We bring you the World."
-            className="mx-auto block h-24 w-auto object-contain"
+            width={438}
+            height={96}
+            decoding="sync"
+            fetchPriority="high"
+            className="mx-auto block h-24 w-auto bg-brand-orange object-contain"
           />
         </div>
-        <div className="p-7">
-          <h1 className="text-lg font-bold text-brand-navy">NLG Freight Pricing System</h1>
-          <p className="mt-1 text-xs text-slate-500">
+        <div className="p-6 sm:p-7">
+          <h1 className="text-xl font-bold text-brand-navy">NLG Freight Pricing System</h1>
+          <p className="mt-1 text-xs font-medium text-slate-600">
             Internal company platform for shipping-line rate management, enquiry, and comparison.
           </p>
 
-          {error && (
-            <div className="mt-4 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-              {error}
-            </div>
-          )}
+          {error && <div className="alert-err mt-4">{error}</div>}
 
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Employee Email</label>
+              <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="login-email">
+                Employee Email
+              </label>
               <input
+                id="login-email"
                 type="text"
+                autoComplete="username"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -59,9 +63,13 @@ export function LoginPage() {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-slate-700">Password</label>
+              <label className="mb-1 block text-xs font-medium text-slate-700" htmlFor="login-password">
+                Password
+              </label>
               <input
+                id="login-password"
                 type="password"
+                autoComplete="current-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -73,7 +81,7 @@ export function LoginPage() {
             </button>
           </form>
 
-          <p className="mt-5 border-t border-slate-100 pt-3 text-center text-[11px] text-slate-400">
+          <p className="mt-6 text-center text-xs font-medium text-slate-500">
             Authorized internal employees only. All actions are logged.
           </p>
         </div>

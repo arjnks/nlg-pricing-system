@@ -120,7 +120,6 @@ export function RateEntryPage() {
 
   const isAutoLumpsum = pricingMode === 'ITEMIZED'
 
-  // Exact cent-safe sum of all non-lumpsum itemized charges
   const computedItemizedTotal = () => {
     let cents = 0
     let hasAny = false
@@ -230,13 +229,13 @@ export function RateEntryPage() {
   }
 
   return (
-    <div className="space-y-5">
-      <div className="flex items-center justify-between">
-        <div>
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
           <h1 className="text-xl font-bold text-brand-navy">
             {reviseSeriesId ? 'Revise Existing Freight Rate' : 'Enter New Freight Rate'}
           </h1>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs font-medium text-slate-600">
             {reviseSeriesId
               ? 'Creates a new linked version. Historical records are never overwritten.'
               : 'Staff identity and entry timestamp are recorded automatically from your authenticated account.'}
@@ -247,13 +246,13 @@ export function RateEntryPage() {
         )}
       </div>
 
-      {error && <div className="rounded-md border border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700">{error}</div>}
-      {message && <div className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs text-emerald-800">{message}</div>}
+      {error && <div className="alert-err">{error}</div>}
+      {message && <div className="alert-ok">{message}</div>}
       {warnings.map((w, i) => (
-        <div key={i} className="rounded-md border border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">{w}</div>
+        <div key={i} className="alert-warn">{w}</div>
       ))}
 
-      <form onSubmit={(e) => handleSubmit(e, false)} className="card space-y-5 p-5">
+      <form onSubmit={(e) => handleSubmit(e, false)} className="card space-y-6 p-4 sm:p-5">
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-700">Carrier *</label>
@@ -330,22 +329,22 @@ export function RateEntryPage() {
           </div>
         </div>
 
-        <div className="border-t border-slate-200 pt-4">
+        <div className="border-t border-surface-line pt-5">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-brand-navy">Freight Charges (Leave blank for Not Quoted; enter 0 if included)</h2>
-            <select className="input-field w-56" value={pricingMode} onChange={(e) => setPricingMode(e.target.value)}>
+            <select className="input-field w-full sm:w-56" value={pricingMode} onChange={(e) => setPricingMode(e.target.value)}>
               <option value="ITEMIZED">Itemized (Basic + Surcharges)</option>
               <option value="ALL_IN_LUMPSUM">All-In Lumpsum</option>
               <option value="ITEMIZED_PLUS_LUMPSUM">Itemized + Lumpsum</option>
             </select>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
             {CHARGE_CODES.map((ch) => {
               const isAuto = ch.code === 'LUMPSUM' && isAutoLumpsum
               return (
                 <div key={ch.code}>
                   <label className="mb-1 block text-xs font-medium text-slate-700">
-                    {isAuto ? `Lumpsum (Auto-Total, ${currency})` : `${ch.label} (${currency})`}
+                    {isAuto ? `Lumpsum (Auto, ${currency})` : `${ch.label} (${currency})`}
                   </label>
                   <input
                     type="number"
@@ -353,7 +352,7 @@ export function RateEntryPage() {
                     min="0"
                     readOnly={isAuto}
                     placeholder={isAuto ? 'Auto' : 'N/Q'}
-                    className={`input-field text-right tabular-nums ${isAuto ? 'bg-slate-100 font-semibold text-brand-navy' : ''}`}
+                    className={`input-field text-right tabular-nums ${isAuto ? 'bg-surface-muted font-semibold text-brand-navy' : ''}`}
                     value={isAuto ? autoLumpsumValue : (charges[ch.code] ?? '')}
                     onChange={(e) => {
                       if (isAuto) return
@@ -361,7 +360,7 @@ export function RateEntryPage() {
                     }}
                   />
                   {isAuto && (
-                    <div className="mt-0.5 text-[10px] text-slate-500">Auto-sum of all charges</div>
+                    <div className="mt-1 text-xs font-medium text-slate-500">Auto-sum of all charges</div>
                   )}
                 </div>
               )
@@ -369,9 +368,9 @@ export function RateEntryPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-4 border-t border-slate-200 pt-4 md:grid-cols-5">
+        <div className="grid grid-cols-1 gap-4 border-t border-surface-line pt-5 sm:grid-cols-2 md:grid-cols-5">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-700">Free Time (Combined days)</label>
+            <label className="mb-1 block text-xs font-medium text-slate-700">Free Time (Combined)</label>
             <input type="number" min="0" className="input-field" value={ftCombined} onChange={(e) => setFtCombined(e.target.value)} />
           </div>
           <div>
@@ -448,7 +447,7 @@ export function RateEntryPage() {
           </div>
         )}
 
-        <div className="flex justify-end gap-2 border-t border-slate-200 pt-4">
+        <div className="flex flex-wrap justify-end gap-2 border-t border-surface-line pt-4">
           <button type="button" disabled={saving} onClick={(e) => handleSubmit(e, true)} className="btn-secondary">
             Save as Draft
           </button>

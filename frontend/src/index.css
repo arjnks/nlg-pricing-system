@@ -3,8 +3,24 @@
 @tailwind utilities;
 
 @layer base {
+  html,
   body {
+    overflow-x: clip;
+    background-color: #f4f6fa;
+    color: #0f172a;
     font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 16px;
+  }
+
+  /* Keep focus visible across every interactive element */
+  :focus-visible {
+    outline: 2px solid #ff6600;
+    outline-offset: 2px;
+  }
+
+  blockquote,
+  .hang-quote {
+    hanging-punctuation: first last;
   }
 }
 
@@ -12,22 +28,118 @@
   font-variant-numeric: tabular-nums;
 }
 
+.font-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-variant-numeric: slashed-zero tabular-nums;
+}
+
+/* Eased multi-stop gradients (cubic ease-in-out) without hard edge seams */
+.bg-login-ambient {
+  background-color: #f4f6fa;
+  background-image: radial-gradient(
+    ellipse 90% 60% at 50% 0%,
+    rgba(19, 41, 88, 0.10) 0%,
+    rgba(19, 41, 88, 0.075) 18%,
+    rgba(19, 41, 88, 0.045) 38%,
+    rgba(19, 41, 88, 0.02) 58%,
+    rgba(19, 41, 88, 0.006) 78%,
+    rgba(19, 41, 88, 0) 100%
+  );
+}
+
+.bg-brand-orange-eased {
+  background-color: #ff6600;
+  background-image: linear-gradient(
+    180deg,
+    #ff6600 0%,
+    #ff6600 62%,
+    #fa6300 72%,
+    #f15f00 82%,
+    #e65a00 92%,
+    #dc5700 100%
+  );
+}
+
 .btn-primary {
-  @apply inline-flex items-center justify-center gap-2 rounded-md bg-brand-navy px-3.5 py-2 text-sm font-medium text-white transition hover:bg-brand-navyDark disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-brand-navy px-3.5 py-2 text-sm font-medium text-white shadow-navy transition-colors duration-150 hover:bg-brand-navyDark disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 .btn-secondary {
-  @apply inline-flex items-center justify-center gap-2 rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors duration-150 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 .btn-accent {
-  @apply inline-flex items-center justify-center gap-2 rounded-md bg-brand-orange px-3.5 py-2 text-sm font-semibold text-white transition hover:bg-brand-orangeDark disabled:cursor-not-allowed disabled:opacity-50;
+  @apply inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-brand-orange px-3.5 py-2 text-sm font-semibold text-white shadow-accent transition-colors duration-150 hover:bg-brand-orangeDark disabled:cursor-not-allowed disabled:opacity-50;
+}
+
+.btn-danger {
+  @apply inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md bg-status-errSolid px-3.5 py-2 text-sm font-semibold text-white shadow-elevated transition-colors duration-150 hover:bg-status-errText disabled:cursor-not-allowed disabled:opacity-50;
 }
 
 .input-field {
-  @apply w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 focus:border-brand-navy focus:outline-none focus:ring-1 focus:ring-brand-navy;
+  @apply w-full min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-500 transition-colors duration-150 focus:border-brand-navy focus:outline-none focus:ring-2 focus:ring-brand-navy/25;
 }
 
 .card {
-  @apply rounded-lg border border-slate-200 bg-white shadow-sm;
+  @apply rounded-lg border border-surface-line bg-white shadow-card;
+}
+
+.badge-ok {
+  @apply inline-flex shrink-0 items-center whitespace-nowrap rounded bg-status-okBg px-2 py-0.5 text-xs font-semibold text-status-okText;
+}
+
+.badge-warn {
+  @apply inline-flex shrink-0 items-center whitespace-nowrap rounded bg-status-warnBg px-2 py-0.5 text-xs font-semibold text-status-warnText;
+}
+
+.badge-err {
+  @apply inline-flex shrink-0 items-center whitespace-nowrap rounded bg-status-errBg px-2 py-0.5 text-xs font-semibold text-status-errText;
+}
+
+.badge-info {
+  @apply inline-flex shrink-0 items-center whitespace-nowrap rounded bg-status-infoBg px-2 py-0.5 text-xs font-semibold text-status-infoText;
+}
+
+.badge-muted {
+  @apply inline-flex shrink-0 items-center whitespace-nowrap rounded bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700;
+}
+
+.alert-ok {
+  @apply rounded-md border border-status-okBorder bg-status-okBg px-4 py-2.5 text-xs font-medium text-status-okText;
+}
+
+.alert-warn {
+  @apply rounded-md border border-status-warnBorder bg-status-warnBg px-4 py-2.5 text-xs font-medium text-status-warnText;
+}
+
+.alert-err {
+  @apply rounded-md border border-status-errBorder bg-status-errBg px-4 py-2.5 text-xs font-medium text-status-errText;
+}
+
+/* Smooth GPU-only fade animations for overlays and modals */
+@keyframes groupFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.fade-group {
+  isolation: isolate;
+  will-change: opacity;
+  animation: groupFadeIn 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fade-group,
+  .animate-spin {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -14,12 +14,20 @@ import { AuditAndSettingsPage, UsersAdminPage } from './pages/AdminPage'
 
 function Protected({ children, perm }: { children: React.ReactNode; perm?: string }) {
   const { user, loading, hasPerm } = useAuth()
-  if (loading) return <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">Loading NLG Pricing System...</div>
+  if (loading) {
+    return (
+      <div className="flex min-h-[100svh] items-center justify-center bg-surface text-sm font-medium text-slate-600">
+        Loading NLG Pricing System...
+      </div>
+    )
+  }
   if (!user) return <Navigate to="/login" replace />
   if (perm && !hasPerm(perm)) {
     return (
       <Layout>
-        <div className="card p-6 text-sm text-red-700">Access denied: you do not have permission ({perm}) for this module.</div>
+        <div className="alert-err">
+          Access denied: you do not have permission (<span className="font-code">{perm}</span>) for this module.
+        </div>
       </Layout>
     )
   }
