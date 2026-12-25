@@ -2,8 +2,13 @@ name: Scheduled FX Rate Sync
 
 on:
   schedule:
-    - cron: "0 */6 * * *"
+    # Off the :00 peak to reduce GitHub Actions queue delay
+    - cron: "23 */6 * * *"
   workflow_dispatch:
+
+concurrency:
+  group: fx-sync
+  cancel-in-progress: false
 
 jobs:
   sync-fx:
@@ -15,11 +20,51 @@ jobs:
           CRON_SECRET: ${{ secrets.NLG_CRON_SECRET }}
         run: |
           if [ -z "$API_BASE_URL" ] || [ -z "$CRON_SECRET" ]; then
-            echo "Missing NLG_API_BASE_URL or NLG_CRON_SECRET repository secrets"
+            echo "ERROR: Missing NLG_API_BASE_URL or NLG_CRON_SECRET repository secrets"
             exit 1
           fi
-          curl --fail --silent --show-error --max-time 90 \
-            -X POST \
-            -H "X-Cron-Secret: ${CRON_SECRET}" \
-            "${API_BASE_URL%/}/api/v1/fx/internal-sync"
-          echo ""
+
+          BASE="${API_BASE_URL%/}"
+          echo "Target host: $(echo "$BASE" | sed -E 's|https?://([^/]+).*|\1|')"
+
+          # Step 1: Wake Render Free instance via /health/live (zero DB queries)
+          READY=0
+          for attempt in 1 2 3 4 5 6; do
+            CODE=$(curl -sS -o /tmp/health.out -w "%{http_code}" --max-time 35 "${BASE}/health/live" || true)
+            case "$CODE" in ''|*[!0-9]*) CODE=000 ;; esac
+            echo "Wake attempt ${attempt}: /health/live -> HTTP ${CODE}"
+            if [ "$CODE" = "200" ]; then
+              READY=1
+              break
+            fi
+            sleep 15
+          done
+
+          if [ "$READY" != "1" ]; then
+            echo "ERROR: Render API did not wake after 6 attempts. Last response:"
+            cat /tmp/health.out || true
+            exit 1
+          fi
+
+          # Step 2: Trigger FX sync with retry and explicit HTTP status/body logging
+          for attempt in 1 2 3; do
+            CODE=$(curl -sS -o /tmp/fx.out -w "%{http_code}" --max-time 90 \
+              -X POST \
+              -H "X-Cron-Secret: ${CRON_SECRET}" \
+              "${BASE}/api/v1/fx/internal-sync" || true)
+            case "$CODE" in ''|*[!0-9]*) CODE=000 ;; esac
+            echo "Sync attempt ${attempt}: /api/v1/fx/internal-sync -> HTTP ${CODE}"
+            cat /tmp/fx.out || true
+            echo ""
+            if [ "$CODE" -ge 200 ] && [ "$CODE" -lt 300 ]; then
+              exit 0
+            fi
+            if [ "$CODE" = "403" ] || [ "$CODE" = "401" ]; then
+              echo "ERROR: Auth rejected (HTTP ${CODE}). Verify NLG_CRON_SECRET matches Render INTERNAL_CRON_SECRET."
+              exit 1
+            fi
+            sleep 10
+          done
+
+          echo "ERROR: FX sync failed after 3 attempts (last HTTP ${CODE})."
+          exit 1
